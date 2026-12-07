@@ -31,6 +31,8 @@ services:
         sync: false
       - key: OPENROUTER_API_KEY
         sync: false
+      - key: FREEMODEL_API_KEY
+        sync: false
       # Your Netlify site URL, no trailing slash, e.g. https://my-workbench.netlify.app
       - key: ALLOWED_ORIGINS
         sync: false

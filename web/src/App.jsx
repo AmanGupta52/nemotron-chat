@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { ArrowDown, Menu, Monitor, Moon, PanelLeftOpen, Plus, Sun, X } from "lucide-react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import Composer from "./components/Composer.jsx";
+import { PROVIDERS, PROVIDER_KEYS, isProvider } from "./lib/providers.js";
 import Message from "./components/Message.jsx";
 import Splash from "./components/Splash.jsx";
 import { cacheList, cacheMessages, getCachedList, getCachedMessages } from "./lib/offlineCache.js";
@@ -31,11 +32,11 @@ const REFRESH_MS = 5 * 60 * 1000;
 const DEFAULT_MODELS = {
   nvidia: "nvidia/nemotron-3.5-lightning-30b-a3b",
   openrouter: "nvidia/nemotron-3.5-lightning:free",
+  freemodel: "deepseek-v4.1-flash-1017",
 };
-const EMPTY_PROVIDERS = {
-  nvidia: { models: [], configured: null, error: "" },
-  openrouter: { models: [], configured: null, error: "" },
-};
+const EMPTY_PROVIDERS = Object.fromEntries(
+  PROVIDER_KEYS.map((key) => [key, { models: [], configured: null, error: "" }]),
+);
 const NO_MESSAGES = [];
 const SERVICE_MISSING = "The API wasn't found. Start the backend (`npm run dev` in /backend) or set VITE_API_BASE_URL to your deployed API.";
 
@@ -80,7 +81,7 @@ function mapMessage(raw) {
 function readSavedSelection() {
   try {
     const saved = JSON.parse(readStore(MODEL_KEY) || "null");
-    if (saved && (saved.provider === "nvidia" || saved.provider === "openrouter") && typeof saved.modelId === "string") return saved;
+    if (saved && isProvider(saved.provider) && typeof saved.modelId === "string") return saved;
   } catch { /* ignore */ }
   return null;
 }
@@ -89,9 +90,10 @@ function pickDefault(providers, selection) {
   const has = (key) => providers[key].models.length > 0;
   let provider = selection.provider;
   if (!selection.modelId) {
-    if (providers.nvidia.configured && has("nvidia")) provider = "nvidia";
-    else if (has("openrouter")) provider = "openrouter";
-    else if (has("nvidia")) provider = "nvidia";
+    // Prefer a provider whose key is set on the server, then fall back to whichever has models.
+    provider = PROVIDER_KEYS.find((key) => providers[key].configured && has(key))
+      || ["openrouter", "nvidia", "freemodel"].find(has)
+      || provider;
   }
   const list = providers[provider].models;
   if (!list.length) return null;
@@ -395,11 +397,12 @@ function Workbench() {
           configured: Boolean(catalog.openrouter?.configured),
           error: catalog.openrouter?.error || "",
         },
+        freemodel: { models: list(catalog.freemodel?.models), configured: Boolean(catalog.freemodel?.configured), error: catalog.freemodel?.error || "" },
       });
       setCatalogReady(true);
     } catch (error) {
       const message = error?.message || "Could not load models.";
-      setProviders((cur) => ({ nvidia: { ...cur.nvidia, error: message }, openrouter: { ...cur.openrouter, error: message } }));
+      setProviders((cur) => Object.fromEntries(PROVIDER_KEYS.map((key) => [key, { ...cur[key], error: message }])));
     } finally {
       setModelsLoading(false);
     }
@@ -618,7 +621,7 @@ function Workbench() {
     if (pendingImage?.uploading) { flash("Wait for the file to finish uploading.", "info"); return; }
     if (offline) { flash("You're offline. Reconnect to send messages."); return; }
     if (!selectedModel) { flash("Choose a model first."); return; }
-    if (keyMissing) { flash(`Add ${selection.provider === "nvidia" ? "NVIDIA_API_KEY" : "OPENROUTER_API_KEY"} to use this provider.`); return; }
+    if (keyMissing) { flash(`Add ${PROVIDERS[selection.provider].envKey} to use this provider.`); return; }
 
     const userMessage = {
       id: createId(), role: "user", content: text,
@@ -702,7 +705,7 @@ function Workbench() {
     if (!chat) return;
     setActiveId(id);
     setBanner(null);
-    const list = providers[chat.provider].models;
+    const list = (providers[chat.provider] || EMPTY_PROVIDERS.openrouter).models;
     if (chat.modelId && list.some((m) => m.id === chat.modelId)) {
       setSelection({ provider: chat.provider, modelId: chat.modelId });
     } else if (chat.modelName && catalogReady) {
@@ -877,7 +880,7 @@ function Workbench() {
 
   const ThemeIcon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
   const lastId = messages[messages.length - 1]?.id;
-  const keyName = selection.provider === "nvidia" ? "NVIDIA_API_KEY" : "OPENROUTER_API_KEY";
+  const keyName = PROVIDERS[selection.provider].envKey;
   const providerError = activeProvider.error;
   const changeTheme = async () => {
     const next = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
@@ -957,7 +960,7 @@ function Workbench() {
                 onPick={send}
                 disabled={!selectedModel || keyMissing || busy}
                 modelName={selectedModel?.name}
-                providerName={selection.provider === "nvidia" ? "NVIDIA" : "OpenRouter"}
+                providerName={PROVIDERS[selection.provider].label}
                 vision={Boolean(selectedModel?.vision)}
                 modelCount={activeProvider.models.length}
                 chatCount={chats.length}

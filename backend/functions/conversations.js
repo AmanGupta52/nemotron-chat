@@ -107,7 +107,7 @@ async function importConversation(db, user, raw) {
     sourceId,
     title: (typeof raw.title === "string" && raw.title.trim() ? raw.title.trim() : "Imported conversation").slice(0, 120),
     pinned: Boolean(raw.pinned),
-    provider: raw.provider === "nvidia" ? "nvidia" : "openrouter",
+    provider: ["nvidia", "freemodel"].includes(raw.provider) ? raw.provider : "openrouter",
     modelId: typeof raw.modelId === "string" ? raw.modelId.slice(0, 160) : "",
     modelName: typeof raw.modelName === "string" ? raw.modelName.slice(0, 120) : "",
     messageCount: messages.length,

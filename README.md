@@ -1,6 +1,6 @@
 # Nemotron Workbench
 
-A private AI chat workspace for **NVIDIA** models and **free OpenRouter** models, available as a **website** and an **Android app** that share one **backend**.
+A private AI chat workspace for **NVIDIA** models, **free OpenRouter** models and **FreeModel** (freemodel.in) models, available as a **website** and an **Android app** that share one **backend**.
 
 - Streamed Markdown answers with code highlighting, copy, regenerate, edit-and-resend
 - Searchable model picker, vision support (images are resized in the browser before upload)
@@ -34,7 +34,7 @@ nemotron-workbench/
 
 ## 1. Run it locally
 
-**Requirements:** Node.js 20+ (18 works for backend and web), a MongoDB database (a free MongoDB Atlas cluster is fine), an EmailJS account, and at least one of an NVIDIA or OpenRouter API key.
+**Requirements:** Node.js 20+ (18 works for backend and web), a MongoDB database (a free MongoDB Atlas cluster is fine), an EmailJS account, and at least one of an NVIDIA, OpenRouter or FreeModel API key.
 
 ```bash
 # 1) install
@@ -60,7 +60,8 @@ Open <http://localhost:5173>, create an account, enter the e-mail code, and star
 | `AUTH_SECRET` | yes | At least 32 random bytes. Generate: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
 | `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY` | yes | EmailJS settings used to send the verification / reset code. |
 | `EMAILJS_PRIVATE_KEY` | if enabled in EmailJS | Needed when "Use Private Key" is on in EmailJS → Account → Security. |
-| `NVIDIA_API_KEY` / `OPENROUTER_API_KEY` | at least one | Provider keys. |
+| `NVIDIA_API_KEY` / `OPENROUTER_API_KEY` / `FREEMODEL_API_KEY` | at least one | Provider keys. For FreeModel create a key at freemodel.in → Dashboard → API Keys with the `models:read` and `inference` scopes. |
+| `FREEMODEL_BASE_URL` | no | Defaults to `https://freemodel.in/v1`. |
 | `ALLOWED_ORIGINS` | if web and API are on different domains | Comma-separated origins allowed to call the API. The Android app is allowed by default. |
 | `MONGODB_DB` | no | Database name, if it is not in the URI. |
 | `MONGODB_DNS_SERVERS` | no | e.g. `8.8.8.8,1.1.1.1` — fixes `querySrv ECONNREFUSED`. |
@@ -76,7 +77,7 @@ Deploy in this order, because each step needs the URL from the previous one.
 
 ### Step 1 — Backend on Render
 1. Push this repo to GitHub. In Render choose **New → Blueprint** and select the repo (it reads `render.yaml`), or **New → Web Service** with *Root Directory* `backend`, *Build Command* `npm install`, *Start Command* `npm start`.
-2. Add the environment variables: `MONGODB_URI`, `AUTH_SECRET`, `EMAILJS_*`, `NVIDIA_API_KEY` / `OPENROUTER_API_KEY`, and `TRUST_PROXY=true`. Leave `ALLOWED_ORIGINS` empty for now.
+2. Add the environment variables: `MONGODB_URI`, `AUTH_SECRET`, `EMAILJS_*`, `NVIDIA_API_KEY` / `OPENROUTER_API_KEY` / `FREEMODEL_API_KEY`, and `TRUST_PROXY=true`. Leave `ALLOWED_ORIGINS` empty for now.
 3. After deploy, open `https://<your-service>.onrender.com/health`. It must show `{"ok":true}`. This is your **API URL**.
 4. In MongoDB Atlas → Network Access, allow Render's IPs (the simplest option is `0.0.0.0/0`).
 
@@ -139,7 +140,7 @@ All endpoints live under `/.netlify/functions/` (also on `/api/`).
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET models` | NVIDIA allow-list and the current free OpenRouter catalog (`?refresh=1` bypasses the cache). |
+| `GET models` | NVIDIA allow-list, the current free OpenRouter catalog and the FreeModel catalog (`?refresh=1` bypasses the cache). |
 | `POST auth` | `register`, `verify-email`, `resend-verification`, `login`, `logout`, `forgot-password`, `reset-password`, `change-password`. `GET` returns the current user. |
 | `GET/PATCH/DELETE account` | Profile, theme, and password-confirmed account deletion. |
 | `GET/POST/PATCH/DELETE conversations` | List/search, paginated messages, rename/pin/delete, import local history. |

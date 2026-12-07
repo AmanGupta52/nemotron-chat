@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Eye, RefreshCw, Search } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, Eye, RefreshCw, Search } from "lucide-react";
 import { useBackHandler } from "../lib/backStack.js";
+import { PROVIDERS, PROVIDER_KEYS } from "../lib/providers.js";
 
 function contextLabel(n) {
   if (!Number.isFinite(n) || n <= 0) return "";
@@ -8,8 +9,11 @@ function contextLabel(n) {
   return `${Math.round(n / 1000)}K ctx`;
 }
 
-const KEY_NAMES = { nvidia: "NVIDIA_API_KEY", openrouter: "OPENROUTER_API_KEY" };
-const LABELS = { nvidia: "NVIDIA", openrouter: "OpenRouter" };
+const FOOTERS = {
+  nvidia: "Access and free limits depend on your NVIDIA account. No paid fallback is used.",
+  openrouter: "Only zero-price models are listed. Free quotas and availability change often.",
+  freemodel: "Served through freemodel.in. Your monthly free allowance and model access depend on your FreeModel plan.",
+};
 
 export default function ModelPicker({ providers, selection, current, onSelect, onRefresh, loading }) {
   const [open, setOpen] = useState(false);
@@ -53,10 +57,10 @@ export default function ModelPicker({ providers, selection, current, onSelect, o
   return (
     <div className="mp" ref={wrapRef}>
       <button type="button" className="mp-button" onClick={toggle} aria-expanded={open} aria-haspopup="dialog">
-        <span className={`pmark ${selection.provider}`}>{selection.provider === "nvidia" ? "N" : "OR"}</span>
+        <span className={`pmark ${selection.provider}`}>{PROVIDERS[selection.provider].mark}</span>
         <span className="mp-text">
           <strong>{current?.name || (loading ? "Loading models…" : "Choose a model")}</strong>
-          <small>{current ? `${LABELS[selection.provider]}${selection.provider === "openrouter" ? " · Free" : ""}${current.vision ? " · Vision" : ""}` : "No model selected"}</small>
+          <small>{current ? `${PROVIDERS[selection.provider].label}${selection.provider === "openrouter" ? " · Free" : ""}${current.vision ? " · Vision" : ""}` : "No model selected"}</small>
         </span>
         <ChevronDown size={16} className={`chev ${open ? "up" : ""}`} />
       </button>
@@ -67,9 +71,9 @@ export default function ModelPicker({ providers, selection, current, onSelect, o
           <div className="mp-grab" aria-hidden="true" />
           <div className="mp-head">
             <div className="seg" role="tablist" aria-label="Provider">
-              {["nvidia", "openrouter"].map((key) => (
+              {PROVIDER_KEYS.map((key) => (
                 <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "on" : ""} onClick={() => { setTab(key); setQuery(""); }}>
-                  {LABELS[key]}<span>{providers[key].models.length}{key === "openrouter" ? " free" : ""}</span>
+                  <i className={`pdot ${key}`} aria-hidden="true" />{PROVIDERS[key].label}<span>{providers[key].models.length}</span>
                 </button>
               ))}
             </div>
@@ -79,7 +83,11 @@ export default function ModelPicker({ providers, selection, current, onSelect, o
           </div>
 
           {data.configured === false && (
-            <div className="mp-note warn">Add <code>{KEY_NAMES[tab]}</code> to the backend <code>.env</code> or your hosting environment variables to use these models.</div>
+            <div className="mp-note warn">Add <code>{PROVIDERS[tab].envKey}</code> to the backend <code>.env</code> or your hosting environment variables to use these models.
+              {PROVIDERS[tab].dashboard && (
+                <> Get a key from the <a href={PROVIDERS[tab].dashboard} target="_blank" rel="noopener noreferrer">{PROVIDERS[tab].label} dashboard <ExternalLink size={12} /></a>.</>
+              )}
+            </div>
           )}
           {data.error && <div className="mp-note error">{data.error}</div>}
 
@@ -88,7 +96,7 @@ export default function ModelPicker({ providers, selection, current, onSelect, o
             <input ref={searchRef} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search models" aria-label="Search models" />
           </label>
 
-          <div className="mp-list" role="listbox" aria-label={`${LABELS[tab]} models`}>
+          <div className="mp-list" role="listbox" aria-label={`${PROVIDERS[tab].label} models`}>
             {models.map((model) => {
               const selected = selection.provider === tab && selection.modelId === model.id;
               return (
@@ -110,11 +118,7 @@ export default function ModelPicker({ providers, selection, current, onSelect, o
               <p className="mp-empty">{loading ? "Loading models…" : query ? "No models match your search." : "No models available."}</p>
             )}
           </div>
-          <p className="mp-foot">
-            {tab === "openrouter"
-              ? "Only zero-price models are listed. Free quotas and availability change often."
-              : "Access and free limits depend on your NVIDIA account. No paid fallback is used."}
-          </p>
+          <p className="mp-foot">{FOOTERS[tab]}</p>
         </div>
       )}
     </div>

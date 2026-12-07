@@ -1,6 +1,8 @@
 // Local chat history: storage, migration, grouping, search and export.
 // Everything here is browser-only. Image bytes are never written to storage.
 
+import { normalizeProvider } from "./providers.js";
+
 export const HISTORY_KEY = "nemotron-workbench-history-v2";
 export const LEGACY_HISTORY_KEY = "nemotron-workbench-history-v1";
 export const ACTIVE_KEY = "nemotron-workbench-active-chat";
@@ -81,7 +83,7 @@ function cleanChat(raw) {
     pinned: Boolean(raw.pinned),
     createdAt: toTimestamp(raw.createdAt, updatedAt),
     updatedAt,
-    provider: raw.provider === "nvidia" ? "nvidia" : "openrouter",
+    provider: normalizeProvider(raw.provider),
     modelId: typeof raw.modelId === "string" ? raw.modelId : "",
     modelName: typeof raw.modelName === "string" ? raw.modelName : "",
     messages,

@@ -1,4 +1,5 @@
 import { getFreeModels, getNvidiaModels } from "./lib/openrouter.js";
+import { getFreemodelModels, freemodelChatEndpoint } from "./lib/freemodel.js";
 import { getDb } from "./lib/db.js";
 import {
   HttpError,
@@ -31,9 +32,12 @@ async function enforceChatLimit(db, userId) {
 }
 
 const ENDPOINTS = {
-  nvidia: "https://integrate.api.nvidia.com/v1/chat/completions",
-  openrouter: "https://openrouter.ai/api/v1/chat/completions",
+  nvidia: () => "https://integrate.api.nvidia.com/v1/chat/completions",
+  openrouter: () => "https://openrouter.ai/api/v1/chat/completions",
+  freemodel: freemodelChatEndpoint,
 };
+const PROVIDER_LABELS = { nvidia: "NVIDIA", openrouter: "OpenRouter", freemodel: "FreeModel" };
+const PROVIDER_KEYS = { nvidia: "NVIDIA_API_KEY", openrouter: "OPENROUTER_API_KEY", freemodel: "FREEMODEL_API_KEY" };
 const MAX_IMAGE_CHARS = 5_600_000;
 
 // Attachments are verified against the "uploads" collection (owner + stored Cloudinary link). The result is kept
@@ -415,18 +419,16 @@ async function handler(req) {
   if (!Array.isArray(body?.messages) || body.messages.length === 0) {
     return json({ error: "Send at least one chat message." }, 400);
   }
-  if (!["nvidia", "openrouter"].includes(body.provider)) {
-    return json({ error: "Choose NVIDIA or OpenRouter." }, 400);
+  if (!Object.hasOwn(ENDPOINTS, body.provider)) {
+    return json({ error: "Choose NVIDIA, OpenRouter or FreeModel." }, 400);
   }
   if (typeof body.model !== "string" || !body.model) {
     return json({ error: "Choose a model before sending a message." }, 400);
   }
 
-  const apiKey = body.provider === "nvidia"
-    ? process.env.NVIDIA_API_KEY
-    : process.env.OPENROUTER_API_KEY;
+  const apiKey = process.env[PROVIDER_KEYS[body.provider]];
   if (!apiKey) {
-    const keyName = body.provider === "nvidia" ? "NVIDIA_API_KEY" : "OPENROUTER_API_KEY";
+    const keyName = PROVIDER_KEYS[body.provider];
     return json({
       error: `${keyName} is missing.`,
       detail: `Add ${keyName} to your root .env file or Netlify environment variables.`,
@@ -436,6 +438,8 @@ async function handler(req) {
   let modelConfig;
   if (body.provider === "nvidia") {
     modelConfig = (await getNvidiaModels()).find((model) => model.id === body.model);
+  } else if (body.provider === "freemodel") {
+    modelConfig = (await getFreemodelModels()).find((model) => model.id === body.model);
   } else {
     try {
       const freeModels = await getFreeModels();
@@ -451,7 +455,7 @@ async function handler(req) {
     return json({
       error: body.provider === "openrouter"
         ? "This model is no longer available as a free OpenRouter model."
-        : "This model is not enabled for NVIDIA.",
+        : `This model is not enabled for ${PROVIDER_LABELS[body.provider]}.`,
       detail: "Refresh the model list and select an available model.",
     }, 400);
   }
@@ -546,7 +550,7 @@ async function handler(req) {
       };
     }
 
-    const upstream = await fetch(ENDPOINTS[body.provider], {
+    const upstream = await fetch(ENDPOINTS[body.provider](), {
       method: "POST",
       signal: controller.signal,
       headers,
@@ -568,7 +572,7 @@ async function handler(req) {
       return json({
         error: rateLimited
           ? "The selected provider is rate-limited."
-          : `${body.provider === "nvidia" ? "NVIDIA" : "OpenRouter"} API request failed.`,
+          : `${PROVIDER_LABELS[body.provider]} API request failed.`,
         detail: message,
         status: upstream.status,
         model: modelConfig.id,

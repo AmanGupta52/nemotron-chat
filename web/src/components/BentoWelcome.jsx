@@ -36,7 +36,7 @@ export default function BentoWelcome({
           <div>
             <p className="tile-label">Your AI workspace</p>
             <h1>One chat.<br /><span>Many minds.</span></h1>
-            <p className="tile-text">Chat with NVIDIA models or free OpenRouter models for coding, reasoning and vision.</p>
+            <p className="tile-text">Chat with NVIDIA, OpenRouter or FreeModel models for coding, reasoning and vision.</p>
             {providerError && (
               <div className="inline-note error" role="alert">
                 <span>{providerError}</span>

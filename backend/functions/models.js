@@ -1,4 +1,5 @@
 import { getFreeModels, getNvidiaModels } from "./lib/openrouter.js";
+import { getFreemodelModels } from "./lib/freemodel.js";
 import { withCors } from "./lib/security.js";
 
 const json = (payload, status = 200) =>
@@ -15,6 +16,7 @@ async function handler(req) {
 
   const refresh = new URL(req.url).searchParams.get("refresh") === "1";
   const nvidiaModels = await getNvidiaModels({ forceRefresh: refresh });
+  const freemodelModels = await getFreemodelModels({ forceRefresh: refresh });
 
   let openrouterModels = [];
   let openrouterError = "";
@@ -35,6 +37,10 @@ async function handler(req) {
         configured: Boolean(process.env.OPENROUTER_API_KEY),
         models: openrouterModels,
         error: openrouterError,
+      },
+      freemodel: {
+        configured: Boolean(process.env.FREEMODEL_API_KEY),
+        models: freemodelModels,
       },
     },
   });
