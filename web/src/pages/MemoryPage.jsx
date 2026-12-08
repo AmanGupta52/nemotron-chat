@@ -25,16 +25,23 @@ export default function MemoryPage() {
   useEffect(() => { call(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <main className="tool-page">
-      <Link to="/chat">← Back to chat</Link>
-      <h1>Memory &amp; profile</h1>
+    <main className="account-page account-page-wide">
+      <div className="bento-page memory-page">
+      <Link className="account-back" to="/profile">← Back to profile</Link>
+      <div className="bento-page-head">
+        <p className="account-eyebrow">AI stored data</p>
+        <h1>Memory &amp; profile</h1>
+      </div>
       {note && <p role="status">{note}</p>}
       {!data ? <button className="btn ghost" onClick={() => call()}>Load</button> : <>
-        <label className="tool-row">
+        <section className="tile">
+        <label className="check">
           <input type="checkbox" checked={data.enabled} onChange={(e) => call({ method: "PATCH", body: { enabled: e.target.checked } })} />
           Memory {data.enabled ? "ON" : "OFF (nothing new is saved or used)"}
         </label>
 
+        </section>
+        <section className="tile">
         <h2>Your profile</h2>
         {FIELDS.map(([key, label]) => (
           <label key={key}>{label}
@@ -43,6 +50,8 @@ export default function MemoryPage() {
         ))}
         <button className="btn primary" onClick={() => call({ method: "PATCH", body: { profile } }, "", "Profile saved.")}>Save profile</button>
 
+        </section>
+        <section className="tile">
         <h2>Saved memories ({data.memories.length})</h2>
         <div className="tool-row">
           <input maxLength={300} aria-label="New memory" placeholder="Add something to remember" value={text} onChange={(e) => setText(e.target.value)} />
@@ -61,7 +70,9 @@ export default function MemoryPage() {
           </div>
         ))}
         <button className="btn ghost" onClick={() => window.confirm("Delete all memories and profile details?") && call({ method: "DELETE", body: {} }, "?all=1", "All personal memory cleared.")}>Clear all personal memory</button>
+        </section>
       </>}
+      </div>
     </main>
   );
 }

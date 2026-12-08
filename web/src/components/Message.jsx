@@ -199,7 +199,7 @@ export default function Message({ message, isLast, busy, onRegenerate, onEdit, o
         {waiting && <div className="typing" aria-label="Waiting for response"><i /><i /><i /></div>}
         {answer && (
           <Suspense fallback={<div className="md">{answer}</div>}>
-            <Markdown content={answer} onError={onError} />
+            <Markdown content={answer} onError={onError} actions={!streaming} />
           </Suspense>
         )}
         {streaming && answer && <span className="caret" aria-hidden="true" />}

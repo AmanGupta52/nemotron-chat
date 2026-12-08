@@ -4,6 +4,7 @@ import rehypeHighlight from "rehype-highlight";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { Check, Copy } from "lucide-react";
+import CodeActions from "./CodeActions.jsx";
 import "highlight.js/styles/github-dark.css";
 
 function nodeText(node) {
@@ -13,7 +14,7 @@ function nodeText(node) {
   return "";
 }
 
-function CodeBlock({ children, onError }) {
+function CodeBlock({ children, onError, actions }) {
   const [copied, setCopied] = useState(false);
   const codeEl = React.Children.toArray(children).find(React.isValidElement);
   const language = codeEl?.props?.className?.match(/language-([\w-]+)/)?.[1] || "text";
@@ -38,11 +39,12 @@ function CodeBlock({ children, onError }) {
         </button>
       </div>
       <pre>{children}</pre>
+      {actions && <CodeActions code={nodeText(children).replace(/\n$/, "")} language={language} />}
     </div>
   );
 }
 
-function Markdown({ content, onError }) {
+function Markdown({ content, onError, actions = false }) {
   return (
     <div className="md">
       <ReactMarkdown
@@ -52,7 +54,7 @@ function Markdown({ content, onError }) {
           a: ({ node, children, ...props }) => (
             <a {...props} target="_blank" rel="noopener noreferrer">{children}</a>
           ),
-          pre: ({ node, children }) => <CodeBlock onError={onError}>{children}</CodeBlock>,
+          pre: ({ node, children }) => <CodeBlock onError={onError} actions={actions}>{children}</CodeBlock>,
           table: ({ node, children }) => <div className="table-wrap"><table>{children}</table></div>,
         }}
       >

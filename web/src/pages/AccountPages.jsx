@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, KeyRound, ShieldCheck, Sparkles, UserRound } from "lucide-react";
+import { ArrowLeft, Brain, KeyRound, ShieldCheck, Sparkles, UserRound } from "lucide-react";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { ACCOUNT_API, apiRequest, AUTH_API } from "../auth/api.js";
 
@@ -341,6 +341,11 @@ export function ProfilePage() {
           <section className="tile tile-accent">
             <p className="tile-label">Last login</p>
             <p className="tile-title">{user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString() : "—"}</p>
+          </section>
+          <section className="tile tile-full">
+            <h2><Brain size={17} /> AI stored data</h2>
+            <p>See and control what the AI remembers about you: memories, profession, skills, goals and projects.</p>
+            <Link className="btn primary" to="/memory">Open memory &amp; profile</Link>
           </section>
           <section className="tile tile-full">
             <h2><UserRound size={17} /> Edit profile</h2>

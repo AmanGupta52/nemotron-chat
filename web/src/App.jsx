@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, Brain, Code2, Ghost, Globe, Menu, Monitor, Moon, PanelLeftOpen, Plus, Sun, X } from "lucide-react";
+import { ArrowDown, Ghost, Globe, MoreVertical, Menu, Monitor, Moon, PanelLeftOpen, Plus, Sun, X } from "lucide-react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import Composer from "./components/Composer.jsx";
 import { PROVIDERS, PROVIDER_KEYS, isProvider } from "./lib/providers.js";
@@ -217,6 +217,8 @@ function Workbench() {
   webRef.current = webSearch;
   const [temporary, setTemporary] = useState(false);
   const tempIds = useRef(new Set());
+  const [menuOpen, setMenuOpen] = useState(false);
+  useBackHandler(menuOpen, () => setMenuOpen(false));
   const busyRef = useRef(null);
   const abortRef = useRef(null);
   const scrollRef = useRef(null);
@@ -672,11 +674,24 @@ function Workbench() {
     } else {
       history = [...activeChat.messages, userMessage];
     }
-    setInput("");
+    // A button prompt must not wipe what the user is typing.
+    if (typeof override !== "string") setInput("");
     setPendingImage(null);
     stickRef.current = true;
     runCompletion(chatId, history, selectedModel, selection.provider, { userMessageId: userMessage.id });
   };
+
+  // Buttons under a code block ask a follow-up in this chat.
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  useEffect(() => {
+    const onCodeAction = (event) => {
+      if (busyRef.current) flash("Wait for the current reply to finish.", "info");
+      else sendRef.current(event.detail);
+    };
+    window.addEventListener("code-action", onCodeAction);
+    return () => window.removeEventListener("code-action", onCodeAction);
+  }, [flash]);
 
   const stop = () => abortRef.current?.abort();
 
@@ -983,15 +998,18 @@ function Workbench() {
             loading={modelsLoading}
           />
           <div className="topbar-spacer" />
-          <button type="button" className="icon-btn" aria-pressed={webSearch} aria-label="Web search" title={`Web search: ${webSearch ? "on" : "off"}`}
-            style={webSearch ? { background: "var(--line)" } : undefined} onClick={() => setWebSearch((on) => !on)}><Globe size={18} /></button>
-          <button type="button" className="icon-btn" aria-pressed={temporary} aria-label="Temporary chat" title="Temporary chat: nothing is saved"
-            style={temporary ? { background: "var(--line)" } : undefined}
-            onClick={() => { const next = !temporary; newChat(); setTemporary(next); }}><Ghost size={18} /></button>
-          <button type="button" className="icon-btn" onClick={() => navigate("/code")} aria-label="Coding workspace" title="Coding workspace"><Code2 size={18} /></button>
-          <button type="button" className="icon-btn" onClick={() => navigate("/memory")} aria-label="Memory and profile" title="Memory and profile"><Brain size={18} /></button>
-          <button type="button" className="icon-btn" onClick={changeTheme} aria-label={`Theme: ${theme}. Click to change`} title={`Theme: ${theme}`}><ThemeIcon size={18} /></button>
           <button type="button" className="icon-btn" onClick={newChat} aria-label="New chat" title="New chat"><Plus size={20} /></button>
+          <div className="top-menu">
+            <button type="button" className="icon-btn" aria-expanded={menuOpen} aria-label="More options" onClick={() => setMenuOpen((on) => !on)}><MoreVertical size={20} /></button>
+            {menuOpen && (<>
+              <div className="top-scrim" onClick={() => setMenuOpen(false)} />
+              <div className="top-panel">
+                <button type="button" onClick={() => { setWebSearch((on) => !on); setMenuOpen(false); }}><Globe size={17} /> Web search: {webSearch ? "On" : "Off"}</button>
+                <button type="button" onClick={() => { const next = !temporary; newChat(); setTemporary(next); setMenuOpen(false); }}><Ghost size={17} /> Temporary chat: {temporary ? "On" : "Off"}</button>
+                <button type="button" onClick={() => { changeTheme(); setMenuOpen(false); }}><ThemeIcon size={17} /> Theme: {theme}</button>
+              </div>
+            </>)}
+          </div>
         </header>
         {temporary && <div className="banner info" role="status"><span>Temporary chat: not saved to history or memory.</span></div>}
         {webSearch && <div className="banner info" role="status"><span>Web search is on: your message is sent to Tavily.</span></div>}
