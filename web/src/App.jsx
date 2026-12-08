@@ -1066,6 +1066,18 @@ function Workbench() {
   );
 }
 
+// The chat stays mounted behind Memory and Code, so replies keep streaming and temporary chats survive.
+function Shell() {
+  const { pathname } = useLocation();
+  const page = pathname === "/memory" ? <MemoryPage /> : pathname === "/code" ? <CodePage /> : null;
+  return (
+    <>
+      <div style={{ display: page ? "none" : "contents" }}><Workbench /></div>
+      {page}
+    </>
+  );
+}
+
 function ProtectedRoute({ children }) {
   const { user, loading, connectionError, retry } = useAuth();
   const location = useLocation();
@@ -1124,12 +1136,11 @@ export default function App() {
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
-      <Route path="/dashboard" element={<ProtectedRoute><Workbench /></ProtectedRoute>} />
-      <Route path="/chat" element={<ProtectedRoute><Workbench /></ProtectedRoute>} />
+      <Route element={<ProtectedRoute><Shell /></ProtectedRoute>}>
+        {["/dashboard", "/chat", "/memory", "/code"].map((path) => <Route key={path} path={path} element={<></>} />)}
+      </Route>
       <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
       <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
-      <Route path="/memory" element={<ProtectedRoute><MemoryPage /></ProtectedRoute>} />
-      <Route path="/code" element={<ProtectedRoute><CodePage /></ProtectedRoute>} />
       <Route path="*" element={home} />
     </Routes>
   );
