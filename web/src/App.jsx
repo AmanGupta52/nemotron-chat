@@ -498,6 +498,9 @@ function Workbench() {
   };
   useLayoutEffect(() => { if (stickRef.current) scrollToBottom(false); }, [messages, banner]);
   useLayoutEffect(() => { stickRef.current = true; scrollToBottom(false); }, [activeId]);
+  // The thread cannot scroll while hidden behind Memory or Code, so catch up on return.
+  const { pathname } = useLocation();
+  useLayoutEffect(() => { if (stickRef.current) scrollToBottom(false); }, [pathname]);
 
   // ---------- chat state helpers ----------
   const patchChat = useCallback((chatId, fn) => {
@@ -606,7 +609,8 @@ function Workbench() {
         // Only first-person messages are checked, to avoid an extra model call on every turn.
         if (!tempIds.current.has(chatId) && saveOptions.persistUser !== false && /\b(i|i'm|my|me|remember|main|mera|meri)\b/i.test(said)) {
           apiRequest(MEMORY_API, { method: "POST", body: { action: "suggest", text: said, provider, model: model.id } })
-            .then((data) => setSuggestions(data.suggestions || []))
+            // Ignore a late answer if the user has moved to another chat.
+            .then((data) => { if (activeIdRef.current === chatId) setSuggestions(data.suggestions || []); })
             .catch(() => {});
         }
       }

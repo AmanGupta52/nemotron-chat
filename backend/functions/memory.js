@@ -58,7 +58,9 @@ async function handler(req) {
     if (req.method === "POST") {
       const text = clean(body.text);
       if (!text) throw new HttpError(400, "Write something to remember.");
-      if ((await getMemory(db, user._id)).memories.length >= MAX_MEMORIES) throw new HttpError(400, "Memory is full. Delete some entries first.");
+      const { memories } = await getMemory(db, user._id);
+      if (memories.some((item) => item.text.toLowerCase() === text.toLowerCase())) return json(await getMemory(db, user._id));
+      if (memories.length >= MAX_MEMORIES) throw new HttpError(400, "Memory is full. Delete some entries first.");
       await store.updateOne(filter, { $push: { memories: { id: randomUUID(), text, createdAt: new Date() } } }, { upsert: true });
     } else if (req.method === "PATCH") {
       const set = {};

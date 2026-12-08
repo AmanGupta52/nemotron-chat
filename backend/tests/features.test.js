@@ -4,7 +4,7 @@ import { memoryPrompt, parseSuggestions } from "../functions/lib/memory.js";
 import { generateTitle } from "../functions/lib/title.js";
 import { readTextFile } from "../functions/lib/documents.js";
 import { sideBySide } from "../../web/src/lib/diff.js";
-import { searchWeb, sourcesMarkdown } from "../functions/lib/search.js";
+import { afterAnswer, searchWeb, sourcesMarkdown } from "../functions/lib/search.js";
 import { persistedSseStream } from "../functions/chat.js";
 
 test("memory suggestions are parsed and filtered", () => {
@@ -69,4 +69,9 @@ test("web search keeps safe links and lists sources", async () => {
   assert.equal(results.length, 1);
   assert.match(sourcesMarkdown(results), /1\. \[A  x\]\(https:\/\/a\.com\/%281%29\)/);
   await assert.rejects(searchWeb("q", "k", async () => new Response("", { status: 401 })));
+});
+
+test("an open code block is closed before the sources", () => {
+  assert.equal(afterAnswer("```js\nx", "S"), "\n```S");
+  assert.equal(afterAnswer("```js\nx\n```", "S"), "S");
 });

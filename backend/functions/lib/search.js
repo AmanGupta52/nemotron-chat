@@ -18,3 +18,6 @@ export const searchContext = (results) => `\n\nWeb search results from ${new Dat
   results.map((item, i) => `[${i + 1}] ${item.title}\n${item.url}\n${item.content}`).join("\n\n")}`;
 
 export const sourcesMarkdown = (results) => `\n\n**Sources**\n${results.map((item, i) => `${i + 1}. [${item.title}](${item.url})`).join("\n")}`;
+
+// A cut-off answer can leave a code block open, which would swallow the source list.
+export const afterAnswer = (answer, sources) => ((answer.match(/^```/gm)?.length || 0) % 2 ? `\n\`\`\`${sources}` : sources);

@@ -13,7 +13,7 @@ import { splitThink } from "./lib/think.js";
 import { getMemory, memoryPrompt } from "./lib/memory.js";
 import { generateTitle } from "./lib/title.js";
 import { readTextFile } from "./lib/documents.js";
-import { searchContext, searchWeb, sourcesMarkdown } from "./lib/search.js";
+import { afterAnswer, searchContext, searchWeb, sourcesMarkdown } from "./lib/search.js";
 import { randomUUID } from "node:crypto";
 
 // Protects your provider keys from a runaway client or a signed-in user spamming the endpoint.
@@ -22,7 +22,8 @@ const CHAT_WINDOW_MS = 10 * 60 * 1000;
 
 // Each user gets a daily share of the app's search credits.
 async function useSearchCredit(db, userId) {
-  const limit = Number(process.env.SEARCH_DAILY_LIMIT) || 10;
+  const limit = Number(process.env.SEARCH_DAILY_LIMIT || 10);
+  if (limit <= 0) throw new HttpError(403, "Web search is turned off on this server.");
   const day = new Date().toISOString().slice(0, 10);
   try {
     await db.collection("authRateLimits").updateOne(
@@ -320,7 +321,7 @@ export function persistedSseStream(upstream, {
     try {
       await saveAssistantMessage(db, user, {
         conversationId, messageId: assistantMessageId, currentUserMessageId: userMessageId, discardMessageIds,
-        content: split.answer.trim() ? split.answer + sources : "", reasoning: [reasoning, split.think].filter(Boolean).join("\n\n"),
+        content: split.answer.trim() ? split.answer + (sources && afterAnswer(split.answer, sources)) : "", reasoning: [reasoning, split.think].filter(Boolean).join("\n\n"),
         provider, modelConfig, responseTimeMs: Date.now() - startedAt, requestId, finishReason, partial: true,
       });
       await titleJob?.();
@@ -343,7 +344,7 @@ export function persistedSseStream(upstream, {
           .join("\n");
         if (data === "[DONE]") {
           const hasSources = sources && !providerFailed && splitThink(answer).answer.trim();
-          if (hasSources) output.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: sources } }] })}\n\n`));
+          if (hasSources) output.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: afterAnswer(answer, sources) } }] })}\n\n`));
           if (!providerFailed && !temporary && !saved) {
             saved = true;
             try {
@@ -353,7 +354,7 @@ export function persistedSseStream(upstream, {
                 messageId: assistantMessageId,
                 currentUserMessageId: userMessageId,
                 discardMessageIds,
-                content: hasSources ? split.answer + sources : split.answer,
+                content: hasSources ? split.answer + afterAnswer(split.answer, sources) : split.answer,
                 reasoning: [reasoning, split.think].filter(Boolean).join("\n\n"),
                 provider,
                 modelConfig,
@@ -612,6 +613,8 @@ async function handler(req) {
   const timeoutId = setTimeout(() => controller.abort(), 180_000);
   const abortOnDisconnect = () => controller.abort();
   req.signal?.addEventListener("abort", abortOnDisconnect, { once: true });
+  // Stop may have been pressed during the search or database work, before this listener existed.
+  if (req.signal?.aborted) controller.abort();
 
   try {
     const startedAt = Date.now();
