@@ -4,6 +4,7 @@ import { memoryPrompt, parseSuggestions } from "../functions/lib/memory.js";
 import { generateTitle } from "../functions/lib/title.js";
 import { readTextFile } from "../functions/lib/documents.js";
 import { sideBySide } from "../../web/src/lib/diff.js";
+import { searchWeb, sourcesMarkdown } from "../functions/lib/search.js";
 import { persistedSseStream } from "../functions/chat.js";
 
 test("memory suggestions are parsed and filtered", () => {
@@ -60,4 +61,12 @@ test("a stopped reply is saved once as partial", async () => {
 
 test("a temporary chat writes nothing", async () => {
   assert.deepEqual(await stoppedReply(true), []);
+});
+
+test("web search keeps safe links and lists sources", async () => {
+  const fetcher = async () => Response.json({ results: [{ title: "A [x]", url: "https://a.com/(1)" }, { title: "bad", url: "javascript:alert(1)" }] });
+  const results = await searchWeb("q", "k", fetcher);
+  assert.equal(results.length, 1);
+  assert.match(sourcesMarkdown(results), /1\. \[A  x\]\(https:\/\/a\.com\/%281%29\)/);
+  await assert.rejects(searchWeb("q", "k", async () => new Response("", { status: 401 })));
 });

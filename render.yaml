@@ -33,6 +33,10 @@ services:
         sync: false
       - key: FREEMODEL_API_KEY
         sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: SEARCH_DAILY_LIMIT
+        value: "10"
       # Your Netlify site URL, no trailing slash, e.g. https://my-workbench.netlify.app
       - key: ALLOWED_ORIGINS
         sync: false

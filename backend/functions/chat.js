@@ -13,11 +13,28 @@ import { splitThink } from "./lib/think.js";
 import { getMemory, memoryPrompt } from "./lib/memory.js";
 import { generateTitle } from "./lib/title.js";
 import { readTextFile } from "./lib/documents.js";
+import { searchContext, searchWeb, sourcesMarkdown } from "./lib/search.js";
 import { randomUUID } from "node:crypto";
 
 // Protects your provider keys from a runaway client or a signed-in user spamming the endpoint.
 const CHAT_LIMIT = 60;
 const CHAT_WINDOW_MS = 10 * 60 * 1000;
+
+// Each user gets a daily share of the app's search credits.
+async function useSearchCredit(db, userId) {
+  const limit = Number(process.env.SEARCH_DAILY_LIMIT) || 10;
+  const day = new Date().toISOString().slice(0, 10);
+  try {
+    await db.collection("authRateLimits").updateOne(
+      { _id: `search:${userId}:${day}`, count: { $lt: limit } },
+      { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(Date.now() + 2 * 86_400_000) } },
+      { upsert: true },
+    );
+  } catch (error) {
+    if (error?.code === 11000) throw new HttpError(429, "Daily web search limit reached. Turn search off to keep chatting.");
+    throw error;
+  }
+}
 
 export async function enforceChatLimit(db, userId) {
   const windowStart = Math.floor(Date.now() / CHAT_WINDOW_MS);
@@ -281,7 +298,7 @@ async function saveAssistantMessage(db, user, options) {
 
 export function persistedSseStream(upstream, {
   req, controller, timeoutId, abortOnDisconnect, db, user, conversationId, userMessageId,
-  assistantMessageId, discardMessageIds, provider, modelConfig, startedAt, temporary, titleJob,
+  assistantMessageId, discardMessageIds, provider, modelConfig, startedAt, temporary, titleJob, sources = "",
 }) {
   const reader = upstream.getReader();
   const decoder = new TextDecoder();
@@ -303,7 +320,7 @@ export function persistedSseStream(upstream, {
     try {
       await saveAssistantMessage(db, user, {
         conversationId, messageId: assistantMessageId, currentUserMessageId: userMessageId, discardMessageIds,
-        content: split.answer, reasoning: [reasoning, split.think].filter(Boolean).join("\n\n"),
+        content: split.answer.trim() ? split.answer + sources : "", reasoning: [reasoning, split.think].filter(Boolean).join("\n\n"),
         provider, modelConfig, responseTimeMs: Date.now() - startedAt, requestId, finishReason, partial: true,
       });
       await titleJob?.();
@@ -325,6 +342,8 @@ export function persistedSseStream(upstream, {
           .map((line) => line.slice(5).trimStart())
           .join("\n");
         if (data === "[DONE]") {
+          const hasSources = sources && !providerFailed && splitThink(answer).answer.trim();
+          if (hasSources) output.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: sources } }] })}\n\n`));
           if (!providerFailed && !temporary && !saved) {
             saved = true;
             try {
@@ -334,7 +353,7 @@ export function persistedSseStream(upstream, {
                 messageId: assistantMessageId,
                 currentUserMessageId: userMessageId,
                 discardMessageIds,
-                content: split.answer,
+                content: hasSources ? split.answer + sources : split.answer,
                 reasoning: [reasoning, split.think].filter(Boolean).join("\n\n"),
                 provider,
                 modelConfig,
@@ -568,6 +587,27 @@ async function handler(req) {
     try { memoryText = memoryPrompt(await getMemory(db, auth.user._id)); } catch { /* chat still works without memory */ }
   }
 
+  let sources = "";
+  const query = String(userMessage.content || "").trim();
+  if (body.webSearch === true && query) {
+    if (!process.env.TAVILY_API_KEY) return json({ error: "Web search is not set up: TAVILY_API_KEY is missing." }, 500);
+    try {
+      await useSearchCredit(db, auth.user._id);
+      const results = await searchWeb(query, process.env.TAVILY_API_KEY);
+      if (results.length) {
+        const last = messages[messages.length - 1];
+        const extra = searchContext(results);
+        if (typeof last.content === "string") last.content += extra;
+        else last.content.push({ type: "text", text: extra });
+        sources = sourcesMarkdown(results);
+      }
+    } catch (error) {
+      if (error instanceof HttpError) return apiError(error);
+      console.error("Web search failed.", String(error?.message || "").slice(0, 100));
+      return json({ error: "Web search failed. Try again, or turn search off." }, 502);
+    }
+  }
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 180_000);
   const abortOnDisconnect = () => controller.abort();
@@ -657,6 +697,7 @@ async function handler(req) {
       startedAt,
       temporary,
       titleJob,
+      sources,
     });
     return new Response(stream, {
       status: 200,

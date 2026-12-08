@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, Brain, Code2, Ghost, Menu, Monitor, Moon, PanelLeftOpen, Plus, Sun, X } from "lucide-react";
+import { ArrowDown, Brain, Code2, Ghost, Globe, Menu, Monitor, Moon, PanelLeftOpen, Plus, Sun, X } from "lucide-react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import Composer from "./components/Composer.jsx";
 import { PROVIDERS, PROVIDER_KEYS, isProvider } from "./lib/providers.js";
@@ -212,6 +212,9 @@ function Workbench() {
   const [theme, cycleTheme, setTheme] = useTheme();
 
   const [suggestions, setSuggestions] = useState([]);
+  const [webSearch, setWebSearch] = useState(false);
+  const webRef = useRef(false);
+  webRef.current = webSearch;
   const [temporary, setTemporary] = useState(false);
   const tempIds = useRef(new Set());
   const busyRef = useRef(null);
@@ -555,6 +558,7 @@ function Workbench() {
           messages: buildPayload(history, model),
           conversationId: chatId,
           temporary: tempIds.current.has(chatId),
+          webSearch: webRef.current,
           // What the user really typed: buildPayload may merge turns or add notes for the model.
           userContent: [...history].reverse().find((message) => message.role === "user")?.content || "",
           userMessageId: saveOptions.userMessageId || [...history].reverse().find((message) => message.role === "user")?.id,
@@ -975,6 +979,8 @@ function Workbench() {
             loading={modelsLoading}
           />
           <div className="topbar-spacer" />
+          <button type="button" className="icon-btn" aria-pressed={webSearch} aria-label="Web search" title={`Web search: ${webSearch ? "on" : "off"}`}
+            style={webSearch ? { background: "var(--line)" } : undefined} onClick={() => setWebSearch((on) => !on)}><Globe size={18} /></button>
           <button type="button" className="icon-btn" aria-pressed={temporary} aria-label="Temporary chat" title="Temporary chat: nothing is saved"
             style={temporary ? { background: "var(--line)" } : undefined}
             onClick={() => { const next = !temporary; newChat(); setTemporary(next); }}><Ghost size={18} /></button>
@@ -984,6 +990,7 @@ function Workbench() {
           <button type="button" className="icon-btn" onClick={newChat} aria-label="New chat" title="New chat"><Plus size={20} /></button>
         </header>
         {temporary && <div className="banner info" role="status"><span>Temporary chat: not saved to history or memory.</span></div>}
+        {webSearch && <div className="banner info" role="status"><span>Web search is on: your message is sent to Tavily.</span></div>}
         {offline && offlineNotice && (
           <div className="offline-banner" role="status">
             <span>You&rsquo;re offline. Showing the chats saved on this device.</span>
