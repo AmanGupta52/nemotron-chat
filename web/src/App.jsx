@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, Menu, Monitor, Moon, PanelLeftOpen, Plus, Sun, X } from "lucide-react";
+import { ArrowDown, Brain, Code2, Ghost, Menu, Monitor, Moon, PanelLeftOpen, Plus, Sun, X } from "lucide-react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import Composer from "./components/Composer.jsx";
 import { PROVIDERS, PROVIDER_KEYS, isProvider } from "./lib/providers.js";
 import Message from "./components/Message.jsx";
+import MemoryPage from "./pages/MemoryPage.jsx";
+import CodePage from "./pages/CodePage.jsx";
 import Splash from "./components/Splash.jsx";
 import { cacheList, cacheMessages, getCachedList, getCachedMessages } from "./lib/offlineCache.js";
 import BentoWelcome from "./components/BentoWelcome.jsx";
@@ -208,6 +210,8 @@ function Workbench() {
   const [showJump, setShowJump] = useState(false);
   const [theme, cycleTheme, setTheme] = useTheme();
 
+  const [temporary, setTemporary] = useState(false);
+  const tempIds = useRef(new Set());
   const busyRef = useRef(null);
   const abortRef = useRef(null);
   const scrollRef = useRef(null);
@@ -232,6 +236,7 @@ function Workbench() {
   const flash = useCallback((text, kind = "error") => setBanner({ text, kind, id: Date.now() }), []);
 
   const loadConversation = useCallback(async (id, { before = "", append = false } = {}) => {
+    if (tempIds.current.has(id)) return;
     const requestId = ++conversationRequestRef.current;
     if (append) setLoadingOlder(true);
     else setChatLoading(true);
@@ -305,7 +310,7 @@ function Workbench() {
         const details = new Map(current.filter((chat) => chat.loaded).map((chat) => [chat.id, chat]));
         const listed = new Set(list.map((chat) => chat.id));
         return [
-          ...list.map((summary) => details.get(summary.id) || summary),
+          ...list.map((summary) => (details.has(summary.id) ? { ...details.get(summary.id), title: summary.title } : summary)),
           ...[...details.values()].filter((chat) => !listed.has(chat.id)),
         ];
       });
@@ -362,7 +367,7 @@ function Workbench() {
 
   // Keep the newest messages of the open chat saved for offline use (not while a reply is streaming).
   useEffect(() => {
-    if (activeChat?.loaded && !busy) cacheMessages(activeChat.id, activeChat.messages);
+    if (activeChat?.loaded && !activeChat.temporary && !busy) cacheMessages(activeChat.id, activeChat.messages);
   }, [activeChat, busy]);
 
   const reconnect = useCallback(() => {
@@ -433,7 +438,7 @@ function Workbench() {
     if (selection.modelId) writeStore(MODEL_KEY, JSON.stringify(selection));
   }, [selection]);
 
-  useEffect(() => { writeActiveId(activeId); }, [activeId]);
+  useEffect(() => { if (!tempIds.current.has(activeId)) writeActiveId(activeId); }, [activeId]);
   useEffect(() => { listLengthRef.current = conversationList.length; }, [conversationList.length]);
 
   // Coming back to the app/tab: pull in chats made on other devices (at most every 30 s, never mid-reply).
@@ -547,6 +552,7 @@ function Workbench() {
           model: model.id,
           messages: buildPayload(history, model),
           conversationId: chatId,
+          temporary: tempIds.current.has(chatId),
           userMessageId: saveOptions.userMessageId || [...history].reverse().find((message) => message.role === "user")?.id,
           assistantMessageId: assistantId,
           persistUser: saveOptions.persistUser !== false,
@@ -637,10 +643,11 @@ function Workbench() {
       const chat = {
         id: chatId, title: deriveTitle(history), pinned: false, createdAt: now, updatedAt: now,
         provider: selection.provider, modelId: selectedModel.id, modelName: selectedModel.name,
-        preview: text.slice(0, 240) || (pendingImage ? (pendingImage.isImage ? "Image attachment" : "File attachment") : ""), loaded: true, messages: history,
+        preview: text.slice(0, 240) || (pendingImage ? (pendingImage.isImage ? "Image attachment" : "File attachment") : ""), loaded: true, messages: history, temporary,
       };
+      if (temporary) tempIds.current.add(chatId);
       setChats((cur) => [chat, ...cur.filter((item) => item.id !== chatId)]);
-      setConversationList((cur) => [chat, ...cur.filter((item) => item.id !== chatId)]);
+      if (!temporary) setConversationList((cur) => [chat, ...cur.filter((item) => item.id !== chatId)]);
       setActiveId(chatId);
       setMessagePage({ hasMore: false, nextCursor: null });
     } else {
@@ -688,6 +695,9 @@ function Workbench() {
   };
 
   const newChat = () => {
+    abortRef.current?.abort();
+    setTemporary(false);
+    setChats((cur) => cur.filter((c) => !c.temporary));
     setActiveId(null);
     setInput("");
     setPendingImage(null);
@@ -701,6 +711,9 @@ function Workbench() {
   const openChat = (id) => {
     setDrawerOpen(false);
     if (id === activeId) return;
+    if (activeChat?.temporary) abortRef.current?.abort();
+    setTemporary(false);
+    setChats((cur) => cur.filter((c) => !c.temporary));
     const chat = conversationList.find((c) => c.id === id);
     if (!chat) return;
     setActiveId(id);
@@ -837,6 +850,7 @@ function Workbench() {
 
   const pickFile = async (file) => {
     if (!file) return;
+    if (temporary) { flash("Attachments are off in temporary chat.", "info"); return; }
     const isImage = String(file.type).startsWith("image/");
     if (isImage && !selectedModel?.vision) {
       flash("The selected model can't read images. Pick a model with the Vision badge first.", "info");
@@ -937,9 +951,15 @@ function Workbench() {
             loading={modelsLoading}
           />
           <div className="topbar-spacer" />
+          <button type="button" className="icon-btn" aria-pressed={temporary} aria-label="Temporary chat" title="Temporary chat: nothing is saved"
+            style={temporary ? { background: "var(--line)" } : undefined}
+            onClick={() => { const next = !temporary; newChat(); setTemporary(next); }}><Ghost size={18} /></button>
+          <button type="button" className="icon-btn" onClick={() => navigate("/code")} aria-label="Coding workspace" title="Coding workspace"><Code2 size={18} /></button>
+          <button type="button" className="icon-btn" onClick={() => navigate("/memory")} aria-label="Memory and profile" title="Memory and profile"><Brain size={18} /></button>
           <button type="button" className="icon-btn" onClick={changeTheme} aria-label={`Theme: ${theme}. Click to change`} title={`Theme: ${theme}`}><ThemeIcon size={18} /></button>
           <button type="button" className="icon-btn" onClick={newChat} aria-label="New chat" title="New chat"><Plus size={20} /></button>
         </header>
+        {temporary && <div className="banner info" role="status"><span>Temporary chat: not saved to history or memory.</span></div>}
         {offline && offlineNotice && (
           <div className="offline-banner" role="status">
             <span>You&rsquo;re offline. Showing the chats saved on this device.</span>
@@ -1070,7 +1090,7 @@ function useNativeBackButton() {
       const path = pathRef.current;
       if (!ROOT_PATHS.includes(path)) {
         if ((window.history.state?.idx ?? 0) > 0) navigate(-1);
-        else navigate(["/profile", "/settings"].includes(path) ? "/chat" : "/login", { replace: true });
+        else navigate(["/profile", "/settings", "/memory", "/code"].includes(path) ? "/chat" : "/login", { replace: true });
         return;
       }
       const now = Date.now();
@@ -1104,6 +1124,8 @@ export default function App() {
       <Route path="/chat" element={<ProtectedRoute><Workbench /></ProtectedRoute>} />
       <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
       <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+      <Route path="/memory" element={<ProtectedRoute><MemoryPage /></ProtectedRoute>} />
+      <Route path="/code" element={<ProtectedRoute><CodePage /></ProtectedRoute>} />
       <Route path="*" element={home} />
     </Routes>
   );

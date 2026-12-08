@@ -10,6 +10,7 @@ import {
 } from "./lib/security.js";
 import { conversationOwnerFilter, conversationTitle, messageOwnerFilter } from "./lib/validation.js";
 import { splitThink } from "./lib/think.js";
+import { captureMemory, getMemory, memoryPrompt } from "./lib/memory.js";
 import { randomUUID } from "node:crypto";
 
 // Protects your provider keys from a runaway client or a signed-in user spamming the endpoint.
@@ -270,7 +271,7 @@ async function saveAssistantMessage(db, user, options) {
 
 function persistedSseStream(upstream, {
   req, controller, timeoutId, abortOnDisconnect, db, user, conversationId, userMessageId,
-  assistantMessageId, discardMessageIds, provider, modelConfig, startedAt,
+  assistantMessageId, discardMessageIds, provider, modelConfig, startedAt, temporary, titleJob,
 }) {
   const reader = upstream.getReader();
   const decoder = new TextDecoder();
@@ -296,7 +297,7 @@ function persistedSseStream(upstream, {
           .map((line) => line.slice(5).trimStart())
           .join("\n");
         if (data === "[DONE]") {
-          if (!providerFailed) {
+          if (!providerFailed && !temporary) {
             try {
               const split = splitThink(answer);
               await saveAssistantMessage(db, user, {
@@ -312,6 +313,7 @@ function persistedSseStream(upstream, {
                 requestId,
                 finishReason,
               });
+              await titleJob?.();
             } catch {
               const errorEvent = `data: ${JSON.stringify({ error: { message: "The response could not be saved to chat history." } })}\n\n`;
               output.enqueue(encoder.encode(errorEvent));
@@ -396,6 +398,26 @@ function readProviderDelta(event) {
     reasoning: textOf(delta.reasoning_content ?? delta.reasoning),
     finish: choice?.finish_reason || "",
   };
+}
+
+async function generateTitle(endpoint, apiKey, provider, model, text) {
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      signal: AbortSignal.timeout(12_000),
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model, max_tokens: 800, temperature: 0.2,
+        messages: [{ role: "user", content: `Reply with only a 3-6 word title for a chat that starts with:\n\n${text.slice(0, 600)}` }],
+        ...(provider === "openrouter" ? { provider: { allow_fallbacks: false, max_price: { prompt: 0, completion: 0 } } } : {}),
+      }),
+    });
+    if (!response.ok) return "";
+    const raw = (await response.json())?.choices?.[0]?.message?.content || "";
+    return splitThink(raw).answer.trim().split("\n")[0].replace(/^["'#*\s]+|["'*.\s]+$/g, "").slice(0, 80);
+  } catch {
+    return ""; // keep the first-message title
+  }
 }
 
 async function handler(req) {
@@ -486,14 +508,34 @@ async function handler(req) {
   if (!isValidId(conversationId) || !isValidId(userMessageId) || !isValidId(assistantMessageId)) {
     return json({ error: "Invalid conversation or response identifier." }, 400);
   }
+  const temporary = body.temporary === true;
   const persistUser = body.persistUser !== false;
+  let memoryText = "";
+  let titleJob;
 
   let db;
   try {
     db = await getDb();
     await enforceChatLimit(db, auth.user._id);
-    if (persistUser) {
+    if (temporary) {
+      // Temporary chat: nothing is read from or written to history or memory.
+    } else if (persistUser) {
+      const isNew = !await db.collection("conversations").findOne({ _id: conversationId }, { projection: { _id: 1 } });
       await saveUserMessage(db, auth.user, conversationId, userMessageId, userMessage, body.provider, modelConfig);
+      const text = String(userMessage.content || "").trim();
+      const state = await getMemory(db, auth.user._id);
+      await captureMemory(db, auth.user._id, state, text, randomUUID());
+      if (isNew && text) {
+        const pending = generateTitle(ENDPOINTS[body.provider](), apiKey, body.provider, modelConfig.id, text);
+        titleJob = async () => {
+          const title = await pending;
+          // Do not overwrite a title the user has renamed in the meantime.
+          if (title) await db.collection("conversations").updateOne(
+            { ...conversationOwnerFilter(auth.user._id, conversationId), title: conversationTitle(text) },
+            { $set: { title } },
+          );
+        };
+      }
     } else {
       if (!await db.collection("conversations").findOne(conversationOwnerFilter(auth.user._id, conversationId), { projection: { _id: 1 } })) {
         return json({ error: "You cannot access this conversation." }, 403);
@@ -509,6 +551,10 @@ async function handler(req) {
     }
   } catch (error) {
     return apiError(error);
+  }
+
+  if (!temporary) {
+    try { memoryText = memoryPrompt(await getMemory(db, auth.user._id)); } catch { /* chat still works without memory */ }
   }
 
   const controller = new AbortController();
@@ -535,7 +581,7 @@ async function handler(req) {
       messages: [
         {
           role: "system",
-          content: "You are a helpful, accurate, friendly AI assistant. Answer clearly, explain your reasoning when useful, and use Markdown when it improves readability. If you are unsure, say so.",
+          content: "You are a helpful, accurate, friendly AI assistant. Answer clearly, explain your reasoning when useful, and use Markdown when it improves readability. If you are unsure, say so." + memoryText,
         },
         ...messages,
       ],
@@ -598,6 +644,8 @@ async function handler(req) {
       provider: body.provider,
       modelConfig,
       startedAt,
+      temporary,
+      titleJob,
     });
     return new Response(stream, {
       status: 200,
