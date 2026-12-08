@@ -1,23 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { captureMemory, memoryPrompt } from "../functions/lib/memory.js";
+import { memoryPrompt, parseSuggestions } from "../functions/lib/memory.js";
 import { generateTitle } from "../functions/lib/title.js";
 import { readTextFile } from "../functions/lib/documents.js";
+import { sideBySide } from "../../web/src/lib/diff.js";
 import { persistedSseStream } from "../functions/chat.js";
 
-const capture = async (text, enabled = true) => {
-  const saved = [];
-  const db = { collection: () => ({ updateOne: async (_, update) => saved.push(update.$push.memories.text) }) };
-  await captureMemory(db, "u", { enabled, memories: [] }, text, "id");
-  return saved;
-};
-
-test("memory captures clear statements only", async () => {
-  assert.deepEqual(await capture("I work as a designer."), ["I work as a designer"]);
-  assert.deepEqual(await capture("I like this answer"), []);
-  assert.deepEqual(await capture("my password is abc"), []);
-  assert.deepEqual(await capture("I work as a designer", false), []);
+test("memory suggestions are parsed and filtered", () => {
+  const raw = 'Sure: ["Studies design", "API key is abc", "Likes Rust", 5]';
+  assert.deepEqual(parseSuggestions(raw, [{ text: "likes rust" }]), ["Studies design"]);
+  assert.deepEqual(parseSuggestions("no facts"), []);
   assert.equal(memoryPrompt({ enabled: false, profile: { skills: "x" }, memories: [] }), "");
+});
+
+test("side-by-side diff marks changed lines", () => {
+  assert.deepEqual(sideBySide("a\nb\nc", "a\nB\nc"), [["a", "a", false], ["b", "B", true], ["c", "c", false]]);
 });
 
 test("title is cleaned, and empty on failure", async (t) => {

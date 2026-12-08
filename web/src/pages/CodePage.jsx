@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Markdown from "../components/Markdown.jsx";
+import CodeEditor from "../components/CodeEditor.jsx";
+import { sideBySide } from "../lib/diff.js";
 import { apiFetch, CHAT_API } from "../auth/api.js";
 import { createId } from "../lib/history.js";
 import { readDelta, readEvents } from "../lib/stream.js";
@@ -20,6 +22,27 @@ export default function CodePage() {
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(null);
   const abort = useRef(null);
+  const frame = useRef(null);
+  const [logs, setLogs] = useState([]);
+  const [original, setOriginal] = useState("");
+  const [diff, setDiff] = useState(null);
+  useEffect(() => {
+    const onMessage = (event) => {
+      // Accept messages from our own preview frame only.
+      if (event.source !== frame.current?.contentWindow || typeof event.data?.log !== "string") return;
+      setLogs((list) => [...list.slice(-99), event.data.log.slice(0, 500)]);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+
+  // Added on one line after any doctype, so error line numbers still match the editor.
+  const runPreview = () => {
+    const hook = `<script>(()=>{const s=(t,a)=>parent.postMessage({log:t+": "+a.map(String).join(" ")},"*");for(const k of["log","warn","error"]){const o=console[k];console[k]=(...a)=>{s(k,a);o(...a)}}addEventListener("error",e=>s("error",[e.message,"(line "+e.lineno+")"]));addEventListener("unhandledrejection",e=>s("error",[e.reason]))})()</script>`;
+    const doctype = code.match(/^\s*<!doctype[^>]*>/i)?.[0] || "";
+    setLogs([]);
+    setPreview({ html: doctype + hook + code.slice(doctype.length), run: Date.now() });
+  };
   useEffect(() => () => abort.current?.abort(), []);
 
   const run = async (task) => {
@@ -29,6 +52,8 @@ export default function CodePage() {
     abort.current = new AbortController();
     setBusy(true);
     setResult("");
+    setDiff(null);
+    setOriginal(task === "Refactor" || task === "Find bugs" ? code : "");
     let answer = "";
     let finish = "";
     try {
@@ -69,21 +94,39 @@ export default function CodePage() {
     )).join("\n") : blocks[0][2]);
   };
 
+  const compare = () => {
+    const block = result.match(/```\w*[^\n]*\n([\s\S]*?)```/);
+    if (block) setDiff(sideBySide(original, block[1]));
+  };
+
   return (
     <main className="tool-page">
       <Link to="/chat">← Back to chat</Link>
       <h1>Coding workspace</h1>
-      <textarea aria-label="Code or request" rows={12} maxLength={15000} spellCheck={false} value={code}
-        placeholder="Paste code, describe what to build, or write HTML/CSS/JS to preview" onChange={(e) => setCode(e.target.value)} />
+      <CodeEditor value={code} onChange={setCode} placeholder="Paste code, describe what to build, or write HTML/CSS/JS" />
       <div className="tool-row">
         {Object.keys(TASKS).map((task) => <button key={task} className="btn ghost" disabled={busy || !code.trim()} onClick={() => run(task)}>{task}</button>)}
-        <button className="btn primary" disabled={!code.trim()} onClick={() => setPreview(code)}>Preview HTML/CSS/JS</button>
+        <button className="btn primary" disabled={!code.trim()} onClick={runPreview}>Preview HTML/CSS/JS</button>
         {busy && <button className="btn ghost" onClick={() => abort.current?.abort()}>Stop</button>}
       </div>
-      {preview !== null && <iframe title="Preview" sandbox="allow-scripts" srcDoc={preview} />}
+      {preview && <>
+        <iframe key={preview.run} ref={frame} title="Preview" sandbox="allow-scripts" srcDoc={preview.html} />
+        <pre className="console" aria-label="Preview console">{logs.join("\n") || "Console: no messages"}</pre>
+      </>}
       {result && <>
         <Markdown content={result} />
         {!busy && result.includes("```") && <button className="btn ghost" onClick={useResult}>Move code to editor</button>}
+        {!busy && original && result.includes("```") && <button className="btn ghost" onClick={compare}>Compare old and new</button>}
+        {diff && (
+          <div className="diff">
+            <table>
+              <thead><tr><th>Old</th><th>New (first code block)</th></tr></thead>
+              <tbody>{diff.map(([left, right, changed], index) => (
+                <tr key={index} className={changed ? "changed" : ""}><td>{left}</td><td>{right}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
       </>}
     </main>
   );

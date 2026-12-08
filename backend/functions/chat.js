@@ -10,7 +10,7 @@ import {
 } from "./lib/security.js";
 import { conversationOwnerFilter, conversationTitle, messageOwnerFilter } from "./lib/validation.js";
 import { splitThink } from "./lib/think.js";
-import { captureMemory, getMemory, memoryPrompt } from "./lib/memory.js";
+import { getMemory, memoryPrompt } from "./lib/memory.js";
 import { generateTitle } from "./lib/title.js";
 import { readTextFile } from "./lib/documents.js";
 import { randomUUID } from "node:crypto";
@@ -19,7 +19,7 @@ import { randomUUID } from "node:crypto";
 const CHAT_LIMIT = 60;
 const CHAT_WINDOW_MS = 10 * 60 * 1000;
 
-async function enforceChatLimit(db, userId) {
+export async function enforceChatLimit(db, userId) {
   const windowStart = Math.floor(Date.now() / CHAT_WINDOW_MS);
   const key = `chat:${userId}:${windowStart}`;
   try {
@@ -536,9 +536,6 @@ async function handler(req) {
       const isNew = !await db.collection("conversations").findOne({ _id: conversationId }, { projection: { _id: 1 } });
       await saveUserMessage(db, auth.user, conversationId, userMessageId, userMessage, body.provider, modelConfig);
       const text = String(userMessage.content || "").trim();
-      try {
-        await captureMemory(db, auth.user._id, await getMemory(db, auth.user._id), text, randomUUID());
-      } catch { /* a memory failure must never block the chat */ }
       if (isNew && text) {
         const pending = generateTitle(ENDPOINTS[body.provider](), apiKey, body.provider, modelConfig.id, text);
         titleJob = async () => {

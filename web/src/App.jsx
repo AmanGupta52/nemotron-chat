@@ -27,6 +27,7 @@ import {
   SettingsPage, VerifyEmailPage,
 } from "./pages/AccountPages.jsx";
 
+const MEMORY_API = "/.netlify/functions/memory";
 const MODEL_KEY = "nemotron-workbench-model";
 const THEME_KEY = "nemotron-workbench-theme";
 const SIDEBAR_KEY = "nemotron-workbench-sidebar-collapsed";
@@ -210,6 +211,7 @@ function Workbench() {
   const [showJump, setShowJump] = useState(false);
   const [theme, cycleTheme, setTheme] = useTheme();
 
+  const [suggestions, setSuggestions] = useState([]);
   const [temporary, setTemporary] = useState(false);
   const tempIds = useRef(new Set());
   const busyRef = useRef(null);
@@ -596,6 +598,13 @@ function Workbench() {
         patchMessage(chatId, assistantId, {
           content: split.answer, reasoning: finalReasoning, streaming: false, truncated: finish === "length",
         });
+        const said = [...history].reverse().find((message) => message.role === "user")?.content || "";
+        // Only first-person messages are checked, to avoid an extra model call on every turn.
+        if (!tempIds.current.has(chatId) && saveOptions.persistUser !== false && /\b(i|i'm|my|me|remember|main|mera|meri)\b/i.test(said)) {
+          apiRequest(MEMORY_API, { method: "POST", body: { action: "suggest", text: said, provider, model: model.id } })
+            .then((data) => setSuggestions(data.suggestions || []))
+            .catch(() => {});
+        }
       }
     } catch (error) {
       stopTimer();
@@ -696,7 +705,17 @@ function Workbench() {
     });
   };
 
+  const saveSuggestion = async () => {
+    try {
+      await apiRequest(MEMORY_API, { method: "POST", body: { text: suggestions[0] } });
+      setSuggestions((list) => list.slice(1));
+    } catch (error) {
+      flash(error.message || "Could not save that memory.");
+    }
+  };
+
   const newChat = () => {
+    setSuggestions([]);
     if (tempIds.current.has(busyRef.current)) abortRef.current?.abort();
     setChatLoading(false);
     setLoadingOlder(false);
@@ -715,6 +734,7 @@ function Workbench() {
   const openChat = (id) => {
     setDrawerOpen(false);
     if (id === activeId) return;
+    setSuggestions([]);
     if (tempIds.current.has(busyRef.current)) abortRef.current?.abort();
     setTemporary(false);
     setChats((cur) => cur.filter((c) => !c.temporary));
@@ -1024,6 +1044,14 @@ function Workbench() {
         )}
         {keyMissing && messages.length > 0 && (
           <div className="banner warn" role="status"><span>Add <code>{keyName}</code> to use this provider.</span></div>
+        )}
+
+        {suggestions.length > 0 && !temporary && (
+          <div className="banner info" role="status">
+            <span>Save this? “{suggestions[0]}”</span>
+            <button type="button" className="btn primary" onClick={saveSuggestion}>Save</button>
+            <button type="button" className="btn ghost" onClick={() => setSuggestions((list) => list.slice(1))}>No</button>
+          </div>
         )}
 
         <Composer
