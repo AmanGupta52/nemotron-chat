@@ -553,6 +553,8 @@ function Workbench() {
           messages: buildPayload(history, model),
           conversationId: chatId,
           temporary: tempIds.current.has(chatId),
+          // What the user really typed: buildPayload may merge turns or add notes for the model.
+          userContent: [...history].reverse().find((message) => message.role === "user")?.content || "",
           userMessageId: saveOptions.userMessageId || [...history].reverse().find((message) => message.role === "user")?.id,
           assistantMessageId: assistantId,
           persistUser: saveOptions.persistUser !== false,
@@ -695,7 +697,9 @@ function Workbench() {
   };
 
   const newChat = () => {
-    abortRef.current?.abort();
+    if (tempIds.current.has(busyRef.current)) abortRef.current?.abort();
+    setChatLoading(false);
+    setLoadingOlder(false);
     setTemporary(false);
     setChats((cur) => cur.filter((c) => !c.temporary));
     setActiveId(null);
@@ -711,7 +715,7 @@ function Workbench() {
   const openChat = (id) => {
     setDrawerOpen(false);
     if (id === activeId) return;
-    if (activeChat?.temporary) abortRef.current?.abort();
+    if (tempIds.current.has(busyRef.current)) abortRef.current?.abort();
     setTemporary(false);
     setChats((cur) => cur.filter((c) => !c.temporary));
     const chat = conversationList.find((c) => c.id === id);

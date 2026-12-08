@@ -313,7 +313,7 @@ function persistedSseStream(upstream, {
                 requestId,
                 finishReason,
               });
-              await titleJob?.();
+              await titleJob?.().catch(() => {}); // a title failure is not a save failure
             } catch {
               const errorEvent = `data: ${JSON.stringify({ error: { message: "The response could not be saved to chat history." } })}\n\n`;
               output.enqueue(encoder.encode(errorEvent));
@@ -404,7 +404,7 @@ async function generateTitle(endpoint, apiKey, provider, model, text) {
   try {
     const response = await fetch(endpoint, {
       method: "POST",
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(8_000),
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model, max_tokens: 800, temperature: 0.2,
@@ -502,6 +502,8 @@ async function handler(req) {
   }
 
   const userMessage = body.messages[body.messages.length - 1];
+  // Save the typed text, not the model payload (which can contain merged turns or attachment notes).
+  if (typeof body.userContent === "string") userMessage.content = body.userContent.trim().slice(0, 16_000);
   const conversationId = typeof body.conversationId === "string" ? body.conversationId : "";
   const userMessageId = typeof body.userMessageId === "string" ? body.userMessageId : "";
   const assistantMessageId = typeof body.assistantMessageId === "string" ? body.assistantMessageId : randomUUID();
@@ -523,8 +525,9 @@ async function handler(req) {
       const isNew = !await db.collection("conversations").findOne({ _id: conversationId }, { projection: { _id: 1 } });
       await saveUserMessage(db, auth.user, conversationId, userMessageId, userMessage, body.provider, modelConfig);
       const text = String(userMessage.content || "").trim();
-      const state = await getMemory(db, auth.user._id);
-      await captureMemory(db, auth.user._id, state, text, randomUUID());
+      try {
+        await captureMemory(db, auth.user._id, await getMemory(db, auth.user._id), text, randomUUID());
+      } catch { /* a memory failure must never block the chat */ }
       if (isNew && text) {
         const pending = generateTitle(ENDPOINTS[body.provider](), apiKey, body.provider, modelConfig.id, text);
         titleJob = async () => {

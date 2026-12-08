@@ -30,6 +30,7 @@ export default function CodePage() {
     setBusy(true);
     setResult("");
     let answer = "";
+    let finish = "";
     try {
       const response = await apiFetch(CHAT_API, {
         method: "POST",
@@ -46,10 +47,13 @@ export default function CodePage() {
         throw new Error(data.error || "Request failed.");
       }
       for await (const event of readEvents(response)) {
-        answer += readDelta(event).content || "";
+        const delta = readDelta(event);
+        answer += delta.content;
+        finish = delta.finish || finish;
         setResult(splitThink(answer).answer);
       }
       if (!splitThink(answer).answer.trim()) setResult("The model returned no answer. Try again.");
+      else if (finish === "length") setResult((text) => `${text}\n\n**Cut off:** the answer hit the length limit. Try a smaller piece of code.`);
     } catch (error) {
       if (error.name !== "AbortError") setResult(`${splitThink(answer).answer}\n\n**Error:** ${error.message}`);
     } finally { setBusy(false); }

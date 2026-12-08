@@ -1,10 +1,11 @@
 export const PROFILE_FIELDS = ["profession", "education", "skills", "interests", "goals", "style", "projects"];
 export const MAX_MEMORIES = 100;
 const SECRET = /password|passcode|\botp\b|api[ _-]?key|token|secret|card number|\bcvv\b|aadhaar/i;
+// Anchored to the start of a sentence so questions, quotes and passing remarks are not captured.
 const PATTERNS = [
-  /\bremember (?:that )?(.{4,200})/i,
-  /\b(my (?:name|goal|profession|project|favou?rite [a-z]+) is .{2,160})/i,
-  /\b(I (?:work as|work at|study|am studying|am learning|am working on|prefer|like|love) .{2,160})/i,
+  /^(?:please )?remember (?:that )?(?!to\b|when\b|this\b|the time\b)(.{4,200})/i,
+  /^(my (?:name|goal|profession|job|project|favou?rite \w+) is .{2,160})/i,
+  /^(I (?:work (?:as|at|in)|study|am studying|am learning|am working (?:as|on)|prefer|like|love) (?!this\b|that\b|it\b|your\b|the way\b).{2,160})/i,
 ];
 
 export async function getMemory(db, userId) {
@@ -24,8 +25,8 @@ export function memoryPrompt({ enabled, profile, memories }) {
 // Simple rule-based capture: only clear first-person statements, never anything that looks like a secret.
 export async function captureMemory(db, userId, state, text, id) {
   if (!state.enabled || state.memories.length >= MAX_MEMORIES || SECRET.test(text)) return;
-  for (const sentence of String(text).slice(0, 2000).split(/(?<=[.!?])\s+|\n/)) {
-    const found = PATTERNS.map((pattern) => pattern.exec(sentence)).find(Boolean);
+  for (const sentence of String(text).replace(/```[\s\S]*?(```|$)/g, "").slice(0, 2000).split(/(?<=[.!?])\s+|\n/)) {
+    const found = PATTERNS.map((pattern) => pattern.exec(sentence.trim().replace(/^I['’]m\b/i, "I am"))).find(Boolean);
     if (!found || sentence.trim().endsWith("?")) continue;
     const fact = found[1].trim().replace(/[.!]+$/, "");
     if (state.memories.some((item) => item.text.toLowerCase() === fact.toLowerCase())) return;
