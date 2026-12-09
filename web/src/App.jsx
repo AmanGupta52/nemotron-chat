@@ -51,6 +51,19 @@ function timestamp(value) {
   return Number.isFinite(parsed) ? parsed : Date.now();
 }
 
+// Joins the newest page from the server onto the messages already on screen (older pages stay).
+function mergeLatest(existing, incoming) {
+  if (!existing.length || !incoming.length) return incoming;
+  const start = existing.findIndex((m) => m.id === incoming[0].id);
+  return start > 0 ? [...existing.slice(0, start), ...incoming] : incoming;
+}
+
+function sameMessages(a, b) {
+  return a.length === b.length && a.every((m, i) => (
+    m.id === b[i].id && m.content === b[i].content && m.error === b[i].error && m.reasoning === b[i].reasoning
+  ));
+}
+
 const LIST_PAGE_SIZE = 4; // conversations fetched per page; "Load more" fetches the next 4
 
 function mapConversation(raw) {
@@ -229,6 +242,7 @@ function Workbench() {
   const lastQueryRef = useRef("");
   const lastRefreshAtRef = useRef(0);
   const listLengthRef = useRef(0);
+  const conversationListRef = useRef([]);
   const [hasMoreChats, setHasMoreChats] = useState(false);
   const [loadingMoreChats, setLoadingMoreChats] = useState(false);
   const conversationRequestRef = useRef(0);
@@ -242,11 +256,11 @@ function Workbench() {
 
   const flash = useCallback((text, kind = "error") => setBanner({ text, kind, id: Date.now() }), []);
 
-  const loadConversation = useCallback(async (id, { before = "", append = false } = {}) => {
+  const loadConversation = useCallback(async (id, { before = "", append = false, silent = false } = {}) => {
     if (tempIds.current.has(id)) return;
     const requestId = ++conversationRequestRef.current;
     if (append) setLoadingOlder(true);
-    else setChatLoading(true);
+    else if (!silent) setChatLoading(true);
     try {
       const params = new URLSearchParams({ id, limit: "50" });
       if (before) params.set("before", before);
@@ -258,6 +272,13 @@ function Workbench() {
       setChats((current) => {
         const previous = current.find((chat) => chat.id === id);
         const existingMessages = previous?.messages || [];
+        if (silent && previous?.loaded) {
+          // Background refresh: keep what is on screen and only add what is new or changed.
+          const merged = mergeLatest(existingMessages, incoming);
+          if (sameMessages(existingMessages, merged) && previous.title === conversation.title) return current;
+          conversation.messages = merged;
+          return current.map((chat) => (chat.id === id ? conversation : chat));
+        }
         conversation.messages = append
           ? [...incoming, ...existingMessages]
           : incoming;
@@ -266,10 +287,12 @@ function Workbench() {
       setConversationList((current) => current.map((chat) => (
         chat.id === id ? { ...conversation, messages: [] } : chat
       )));
-      setMessagePage({ hasMore: data.hasMore, nextCursor: data.nextCursor });
+      if (!silent) setMessagePage({ hasMore: data.hasMore, nextCursor: data.nextCursor });
       setHistoryError("");
       setOffline(false);
     } catch (error) {
+      // A quiet refresh never replaces the chat or shows an error: the current screen stays as it is.
+      if (silent && error.status !== 401) return;
       const cached = !append && (!error.status || error.status >= 500) ? getCachedMessages(id) : null;
       if (error.status === 401) {
         navigate("/login", { replace: true });
@@ -293,10 +316,10 @@ function Workbench() {
     }
   }, [navigate, setOffline]);
 
-  const loadConversationList = useCallback(async (query = "", { append = false } = {}) => {
+  const loadConversationList = useCallback(async (query = "", { append = false, silent = false } = {}) => {
     const requestId = ++listRequestRef.current;
     if (append) setLoadingMoreChats(true);
-    else { setHistoryLoading(true); lastQueryRef.current = query; }
+    else { if (!silent) setHistoryLoading(true); lastQueryRef.current = query; }
     try {
       const skip = append ? listLengthRef.current : 0;
       const data = await apiRequest(`${CONVERSATIONS_API}?q=${encodeURIComponent(query)}&limit=${LIST_PAGE_SIZE}&skip=${skip}`);
@@ -312,6 +335,12 @@ function Workbench() {
       lastRefreshAtRef.current = Date.now();
       setOffline(false);
       if (!query) cacheList(list);
+      const shown = conversationListRef.current;
+      const unchanged = silent && list.length <= shown.length && list.every((item, i) => (
+        item.id === shown[i].id && item.title === shown[i].title && item.pinned === shown[i].pinned
+        && timestamp(item.updatedAt) === timestamp(shown[i].updatedAt)
+      ));
+      if (unchanged) { setHistoryError(""); return; } // nothing changed: leave the sidebar alone
       setConversationList(list);
       setChats((current) => {
         const details = new Map(current.filter((chat) => chat.loaded).map((chat) => [chat.id, chat]));
@@ -334,6 +363,7 @@ function Workbench() {
         }
       }
     } catch (error) {
+      if (silent && error.status !== 401) return;
       const unreachable = !error.status || error.status >= 500;
       const saved = unreachable && !append && !query ? getCachedList() : [];
       if (error.status === 401) navigate("/login", { replace: true });
@@ -447,6 +477,7 @@ function Workbench() {
 
   useEffect(() => { if (!tempIds.current.has(activeId)) writeActiveId(activeId); }, [activeId]);
   useEffect(() => { listLengthRef.current = conversationList.length; }, [conversationList.length]);
+  useEffect(() => { conversationListRef.current = conversationList; }, [conversationList]);
 
   // Coming back to the app/tab: pull in chats made on other devices (at most every 30 s, never mid-reply).
   const activeIdRef = useRef(activeId);
@@ -457,8 +488,9 @@ function Workbench() {
     const onVisible = () => {
       if (document.visibilityState !== "visible" || replyingRef.current) return;
       if (Date.now() - lastRefreshAtRef.current < 30_000) return;
-      loadConversationList(lastQueryRef.current);
-      if (activeIdRef.current) loadConversation(activeIdRef.current);
+      // Quiet check: the chat stays on screen and only changes if something really changed on the server.
+      loadConversationList(lastQueryRef.current, { silent: true });
+      if (activeIdRef.current) loadConversation(activeIdRef.current, { silent: true });
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);

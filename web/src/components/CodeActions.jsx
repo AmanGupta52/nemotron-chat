@@ -1,28 +1,31 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { BookOpen, Eye, EyeOff, SquarePen } from "lucide-react";
 import CodePreview from "./CodePreview.jsx";
 
-const TASKS = {
-  Explain: "Explain this code step by step:",
-  "Find bugs": "Find bugs in this code, explain each and give the fix:",
-  Refactor: "Refactor this code without changing behaviour:",
-  "Project structure": "Propose a project folder structure with starter files based on this code:",
-};
+// Only a web page can be shown in the preview frame; Java, C++, Python and the like cannot.
+const canPreview = (language) => /^(html|htm)$/.test(language);
 
 export default function CodeActions({ code, language }) {
   const navigate = useNavigate();
   const [preview, setPreview] = useState(false);
-  const lang = language.toLowerCase();
-  const page = lang === "css" ? `<style>${code}</style>` : /^(js|javascript)$/.test(lang) ? `<script>${code}</script>` : code;
-  const ask = (task) => window.dispatchEvent(new CustomEvent("code-action", { detail: `${TASKS[task]}\n\n\`\`\`${lang}\n${code}\n\`\`\`` }));
+  const lang = (language || "").toLowerCase();
+  const explain = () => window.dispatchEvent(new CustomEvent("code-action", {
+    detail: `Explain this code step by step:\n\n\`\`\`${lang}\n${code}\n\`\`\``,
+  }));
   return (
     <>
       <div className="code-actions">
-        {/^(html|css|js|javascript|xml|svg)$/.test(lang) && <button type="button" onClick={() => setPreview((on) => !on)}>{preview ? "Close preview" : "Preview"}</button>}
-        {Object.keys(TASKS).map((task) => <button type="button" key={task} onClick={() => ask(task)}>{task}</button>)}
-        <button type="button" onClick={() => navigate("/code", { state: { code } })}>Edit in workspace</button>
+        {canPreview(lang) && (
+          <button type="button" className={`code-action primary${preview ? " active" : ""}`} onClick={() => setPreview((on) => !on)} aria-pressed={preview}>
+            {preview ? <EyeOff size={14} /> : <Eye size={14} />}
+            {preview ? "Close preview" : "Preview"}
+          </button>
+        )}
+        <button type="button" className="code-action" onClick={explain}><BookOpen size={14} />Explain</button>
+        <button type="button" className="code-action" onClick={() => navigate("/code", { state: { code } })}><SquarePen size={14} />Edit in workspace</button>
       </div>
-      {preview && <CodePreview code={page} />}
+      {preview && <CodePreview code={code} />}
     </>
   );
 }
