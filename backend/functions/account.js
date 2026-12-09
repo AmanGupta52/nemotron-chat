@@ -70,6 +70,7 @@ async function handler(req) {
     await db.collection("conversations").deleteMany({ userId: user._id });
     await db.collection("messages").deleteMany({ userId: user._id });
     await db.collection("userMemory").deleteOne({ _id: user._id });
+    await db.collection("workspaceFiles").deleteMany({ userId: user._id });
     await deleteUserUploads(db, user._id);
     await db.collection("users").deleteOne({ _id: user._id });
     return json({ message: "Account and associated private data deleted." }, 200, {

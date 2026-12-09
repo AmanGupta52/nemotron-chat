@@ -3,9 +3,21 @@ import hljs from "highlight.js/lib/common";
 
 const LANGUAGES = ["javascript", "typescript", "xml", "css", "python", "java", "cpp", "c", "csharp", "go", "rust", "php", "sql", "bash", "json"];
 
+// Short snippets confuse automatic detection (a small Java class looks like TypeScript), so check for telltale code first.
+const HINTS = [
+  ["java", /\b(public\s+(static\s+)?(final\s+)?(class|interface|enum)\b|System\.out\.print|public static void main)/],
+  ["cpp", /#include\s*<[\w./]+>|\bstd::|\bcout\s*<</],
+  ["csharp", /\busing System\b|\bConsole\.Write(Line)?\(/],
+  ["python", /^\s*(def \w+\(.*\):|from \w+ import |import \w+\s*$)/m],
+];
+const detect = (value) => {
+  const hint = HINTS.find(([, pattern]) => pattern.test(value));
+  return hint ? hljs.highlight(value, { language: hint[0], ignoreIllegals: true }) : hljs.highlightAuto(value, LANGUAGES);
+};
+
 // A textarea laid over highlighted text. highlight.js escapes the code, so the HTML is safe to inject.
-export default function CodeEditor({ value, onChange, placeholder, onLanguage }) {
-  const result = useMemo(() => (value.trim() ? hljs.highlightAuto(value, LANGUAGES) : { value: "", language: "" }), [value]);
+export default function CodeEditor({ value, onChange, placeholder, onLanguage, readOnly = false }) {
+  const result = useMemo(() => (value.trim() ? detect(value) : { value: "", language: "" }), [value]);
   useEffect(() => { onLanguage?.(result.language || ""); }, [result.language, onLanguage]);
   const numbers = value.split("\n").map((_, index) => index + 1).join("\n");
 
@@ -24,7 +36,7 @@ export default function CodeEditor({ value, onChange, placeholder, onLanguage })
       <div className="editor-body">
         <pre aria-hidden="true" className="hljs" dangerouslySetInnerHTML={{ __html: `${result.value}\n ` }} />
         <textarea aria-label="Code or request" wrap="off" spellCheck={false} autoCapitalize="off" maxLength={15000}
-          value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} />
+          value={value} placeholder={placeholder} readOnly={readOnly} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} />
       </div>
     </div>
   );

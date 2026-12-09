@@ -48,10 +48,11 @@ export function apiFetch(path, { headers = {}, ...init } = {}) {
   });
 }
 
-export async function apiRequest(url, { method = "GET", body, headers = {}, signal } = {}) {
+export async function apiRequest(url, { method = "GET", body, headers = {}, signal, keepalive } = {}) {
   const response = await apiFetch(url, {
     method,
     signal,
+    ...(keepalive ? { keepalive: true } : {}),
     headers: {
       Accept: "application/json",
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
@@ -72,3 +73,4 @@ export const ACCOUNT_API = "/.netlify/functions/account";
 export const CONVERSATIONS_API = "/.netlify/functions/conversations";
 export const MODELS_API = "/.netlify/functions/models";
 export const CHAT_API = "/.netlify/functions/chat";
+export const WORKSPACE_API = "/.netlify/functions/workspace";

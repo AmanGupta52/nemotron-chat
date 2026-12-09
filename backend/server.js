@@ -32,8 +32,9 @@ const { default: conversations } = await import("./functions/conversations.js");
 const { default: memory } = await import("./functions/memory.js");
 const { default: models } = await import("./functions/models.js");
 const { default: upload } = await import("./functions/upload.js");
+const { default: workspace } = await import("./functions/workspace.js");
 
-const ROUTES = { account, auth, chat, conversations, memory, models, upload };
+const ROUTES = { account, auth, chat, conversations, memory, models, upload, workspace };
 const PORT = Number(process.env.PORT) || 8787;
 // Render, Railway and Fly put a proxy in front of the app; without this every visitor would share one IP address.
 const TRUST_PROXY = ["1", "true", "yes"].includes(String(process.env.TRUST_PROXY || "").toLowerCase())

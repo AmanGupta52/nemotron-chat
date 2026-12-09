@@ -72,6 +72,7 @@ export async function getDb() {
         { unique: true, partialFilterExpression: { clientMessageId: { $type: "string" } }, name: "messages_client_id_unique" },
       ),
       db.collection("messages").createIndex({ userId: 1, content: "text" }, { name: "messages_owner_content_text" }),
+      db.collection("workspaceFiles").createIndex({ userId: 1, updatedAt: -1 }, { name: "workspace_files_owner_recent" }),
     ]).catch((error) => {
       state.indexesPromise = null; // retry index creation on the next request
       throw error;

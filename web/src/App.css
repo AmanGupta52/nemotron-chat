@@ -637,3 +637,30 @@ a.btn:hover { text-decoration: none; }
 .ws-card .preview iframe { height: 420px; }
 .editor-body textarea:focus-visible { outline: none; }
 .ws-card:focus-within { border-color: var(--accent); }
+
+/* ---------- Workspace: file name, saved files, save status, full screen preview ---------- */
+.ws-head .ws-name { flex: 1 1 120px; min-width: 0; padding: 6px 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-weight: 600; }
+.ws-head .ws-name:hover { border-color: var(--line); }
+.ws-head .ws-name:focus { border-color: var(--accent); background: var(--panel); outline: none; }
+.ws-iconbtn.on { background: var(--accent-soft); color: var(--accent); }
+.ws-iconbtn { position: relative; flex: none; }
+.ws-count { position: absolute; top: -3px; right: -3px; min-width: 15px; padding: 0 4px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 10px; line-height: 15px; text-align: center; }
+.ws-sub { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel); min-height: 34px; }
+.ws-status { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ws-status.saved { color: var(--accent); }
+.ws-status.error { color: #f85149; }
+.ws-status button { margin-left: 4px; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.spin { animation: ws-spin 0.9s linear infinite; }
+@keyframes ws-spin { to { transform: rotate(360deg); } }
+.ws-filelist { list-style: none; margin: 0; padding: 6px; max-height: 220px; overflow: auto; border-bottom: 1px solid var(--line); background: var(--panel-2); }
+.ws-filelist .empty { padding: 10px; color: var(--muted); font-size: 13px; }
+.ws-filelist button { display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ws-filelist button:hover { background: var(--hover); }
+.ws-filelist button.active { background: var(--accent-soft); }
+.ws-filelist .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
+.ws-filelist .t { flex: none; color: var(--muted); font-size: 11.5px; }
+@media (max-width: 520px) { .ws-dots { display: none; } }
+.ws-full { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: var(--bg); }
+.ws-full-bar { display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px; border-bottom: 1px solid var(--line); background: var(--panel-2); font-size: 14px; font-weight: 600; }
+.ws-full-bar > svg { color: var(--accent); }
+.ws-full iframe { flex: 1; width: 100%; border: 0; background: #fff; }
