@@ -569,7 +569,7 @@ a.btn:hover { text-decoration: none; }
 .editor .editor-lines { text-align: right; opacity: .5; height: max-content; }
 .editor-body { position: relative; flex: 1 0 auto; }
 .editor-body pre { min-height: 100%; overflow: visible; }
-.tool-page .editor-body textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; border: 0; border-radius: 0; background: transparent; color: transparent; caret-color: #fff; }
+.tool-page .editor-body textarea, .ws-page .editor-body textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; border: 0; border-radius: 0; background: transparent; color: transparent; caret-color: #fff; }
 .console { max-height: 140px; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
 .diff { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
 .diff table { width: 100%; border-collapse: collapse; font: 12px monospace; }
