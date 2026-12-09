@@ -69,7 +69,7 @@ export async function issueOtp(user, purpose, options = {}) {
     }
 
     const purposeText = purpose === "email-verification" ? "verify your email" : "reset your password";
-    await sendOtpEmail(user.email, otp, OTP_EXPIRY_MS / 60_000, purposeText, { message: options.message });
+    await sendOtpEmail(user.email, otp, OTP_EXPIRY_MS / 60_000, purposeText, { message: options.message, name: user.name });
     return;
   }
   throw new HttpError(429, "A code request is already being processed. Please try again.");

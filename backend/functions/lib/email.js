@@ -1,18 +1,28 @@
 const APP_NAME = process.env.APP_NAME || "Nemotron Workbench";
 
+// First word of the user's name, safe to put in a greeting.
+export function firstName(value) {
+  return String(value || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/[<>&"]/g, "").trim().split(/\s+/)[0].slice(0, 30);
+}
+
 // Text shown in the e-mail. Works with the template in /emailjs/otp-email-template.html.
-function emailCopy(purpose, otp) {
+// The subject never contains the code: a subject that starts with digits is a classic spam signal.
+export function emailCopy(purpose, name = "") {
+  const first = firstName(name);
+  const greeting = first ? `Hi ${first},` : "Hi there,";
   if (/reset/i.test(purpose)) {
     return {
-      subject: `${otp} is your ${APP_NAME} password reset code`,
+      subject: `Reset your ${APP_NAME} password`,
+      greeting,
       heading: "Reset your password",
-      message: "Use this code to choose a new password. If you did not ask for this, you can safely ignore this email; your password will not change.",
+      message: "We got a request to reset your password. Enter the code below in the app to choose a new one. If this wasn't you, just ignore this email and your password will stay the same.",
     };
   }
   return {
-    subject: `${otp} is your ${APP_NAME} verification code`,
-    heading: "Verify your email",
-    message: "Use this code to finish setting up your account.",
+    subject: `Confirm your email address for ${APP_NAME}`,
+    greeting,
+    heading: "Confirm your email",
+    message: "Thanks for signing up! Enter the code below in the app to confirm this is your email address and finish setting up your account.",
   };
 }
 
@@ -43,7 +53,9 @@ export async function sendOtpEmail(email, otp, expiresInMinutes, purpose, extra 
           expires_in_minutes: String(expiresInMinutes),
           purpose,
           app_name: APP_NAME,
-          ...emailCopy(purpose, otp),
+          from_name: process.env.EMAIL_SENDER_NAME || `${APP_NAME} Team`,
+          ...(process.env.SUPPORT_EMAIL ? { reply_to: process.env.SUPPORT_EMAIL } : {}),
+          ...emailCopy(purpose, extra.name),
           ...(extra.message ? { message: extra.message } : {}),
         },
       }),
