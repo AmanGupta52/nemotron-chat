@@ -635,3 +635,5 @@ a.btn:hover { text-decoration: none; }
 .ws-body { padding: 14px 16px; max-height: 70vh; overflow: auto; min-width: 0; }
 .ws-card .preview { padding: 10px; }
 .ws-card .preview iframe { height: 420px; }
+.editor-body textarea:focus-visible { outline: none; }
+.ws-card:focus-within { border-color: var(--accent); }
