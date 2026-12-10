@@ -61,7 +61,8 @@ export default function CodePage() {
   const [result, setResult] = useState("");
   const [busy, setBusy] = useState(false);
   const [task, setTask] = useState("");
-  const [preview, setPreview] = useState(null);
+  const [preview, setPreview] = useState(() => (state?.code && isHtml(state.code) ? { run: 1 } : null));
+  const [fromChat, setFromChat] = useState(Boolean(state?.code));
   const [full, setFull] = useState(false);
   const [files, setFiles] = useState([]);
   const [activeId, setActiveId] = useState(null);
@@ -72,6 +73,13 @@ export default function CodePage() {
   const [resultCopied, copyResult] = useCopy();
   const abort = useRef(null);
   useBackHandler(filesOpen, () => setFilesOpen(false));
+
+  // The preview follows the editor a moment after the user stops typing.
+  const [previewCode, setPreviewCode] = useState(code);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPreviewCode(code), 500);
+    return () => window.clearTimeout(timer);
+  }, [code]);
 
   const web = isHtml(code);
   const languageKey = web ? "html" : detected;
@@ -178,6 +186,7 @@ export default function CodePage() {
   }, []);
 
   const startBlank = () => {
+    setFromChat(false);
     saved.current = { id: null, code: "", name: "" };
     latest.current.id = null;
     setActiveId(null);
@@ -196,6 +205,7 @@ export default function CodePage() {
 
   const openFile = async (id) => {
     setFilesOpen(false);
+    setFromChat(false);
     if (id === activeId) return;
     await save();
     try {
@@ -260,14 +270,22 @@ export default function CodePage() {
     } finally { setBusy(false); }
   };
 
-  // Put the code from the answer into the editor. It is saved to the open file like any other edit.
-  const useResult = () => {
+  // Open the code from the answer as a NEW file. The file that is open now is saved as it is and stays unchanged.
+  const useResult = async () => {
     const blocks = [...result.matchAll(/```(\w*)[^\n]*\n([\s\S]*?)```/g)];
     if (!blocks.length) return;
     const pageBlocks = blocks.filter((b) => /^(html|css|js|javascript)$/i.test(b[1]));
-    setCode((pageBlocks.length ? pageBlocks.map(([, lang, body]) => (
+    const text = (pageBlocks.length ? pageBlocks.map(([, lang, body]) => (
       /css/i.test(lang) ? `<style>\n${body}</style>` : /^j/i.test(lang) ? `<script>\n${body}</script>` : body
-    )).join("\n") : blocks[0][2]).slice(0, MAX_CODE));
+    )).join("\n") : blocks[0][2]).slice(0, MAX_CODE);
+    await save();
+    saved.current = { id: null, code: "", name: "" };
+    latest.current.id = null;
+    setActiveId(null);
+    setName("");
+    setFromChat(false);
+    setCode(text);
+    setPreview(isHtml(text) ? { run: Date.now() } : null);
   };
 
   const onLanguage = useCallback((lang) => setDetected(lang), []);
@@ -322,6 +340,12 @@ export default function CodePage() {
                 </span>
               )}
             </div>
+            {fromChat && (
+              <div className="ws-note" role="note">
+                <span>You are editing a copy. The code in your chat stays exactly as it was.</span>
+                <button type="button" className="ws-iconbtn" onClick={() => setFromChat(false)} aria-label="Dismiss"><X size={14} /></button>
+              </div>
+            )}
             {filesOpen && (
               <ul className="ws-filelist" aria-label="Saved files">
                 {files.length === 0 && <li className="empty">No saved files yet. Your code is saved here automatically as you type.</li>}
@@ -365,7 +389,7 @@ export default function CodePage() {
                     {!IS_NATIVE && <button type="button" className="ws-iconbtn" onClick={newTab} aria-label="Open in new tab" title="Open in new tab"><ExternalLink size={15} /></button>}
                     <button type="button" className="ws-iconbtn" onClick={() => setPreview(null)} aria-label="Close preview" title="Close"><X size={16} /></button>
                   </div>
-                  <CodePreview key={preview.run} code={code} toolbar={false} />
+                  <CodePreview key={preview.run} code={previewCode} toolbar={false} />
                 </section>
               )}
               {(result || busy) && (
@@ -382,7 +406,7 @@ export default function CodePage() {
                   </div>
                   {!busy && result.includes("```") && (
                     <div className="ws-actions">
-                      <button type="button" className="code-action" onClick={useResult}>Move code to editor</button>
+                      <button type="button" className="code-action" onClick={useResult}>Open as new file</button>
                     </div>
                   )}
                 </section>
