@@ -9,6 +9,7 @@ import "katex/contrib/mhchem"; // chemistry: \ce{2H2 + O2 -> 2H2O}
 import "katex/dist/katex.min.css";
 import { Check, Copy } from "lucide-react";
 import { normalizeMath } from "../lib/math.js";
+import Visual from "./Visual.jsx";
 import CodeActions from "./CodeActions.jsx";
 import "highlight.js/styles/github-dark.css";
 
@@ -34,7 +35,7 @@ function CodeBlock({ children, onError, actions }) {
     }
   };
 
-  return (
+  const block = (
     <div className="code-block">
       <div className="code-head">
         <span>{language}</span>
@@ -47,6 +48,9 @@ function CodeBlock({ children, onError, actions }) {
       {actions && <CodeActions code={nodeText(children).replace(/\n$/, "")} language={language} />}
     </div>
   );
+
+  if (!["mermaid", "chart", "smiles"].includes(language)) return block;
+  return <Visual language={language} code={nodeText(children)}>{block}</Visual>;
 }
 
 function Markdown({ content, onError, actions = false }) {

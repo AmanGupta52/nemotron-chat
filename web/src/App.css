@@ -676,3 +676,13 @@ a.btn:hover { text-decoration: none; }
 
 /* long equations scroll instead of widening the page */
 .md .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+
+/* diagrams, charts and molecules */
+.md .viz { margin: 12px 0; max-width: 100%; overflow-x: auto; }
+.md .viz svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.md .viz figcaption { font-weight: 700; text-align: center; margin-bottom: 6px; }
+.md .viz text { font-size: 11px; }
+.md .viz:not(.mermaid):not(.smiles) svg text { fill: currentColor; }
+.md .viz.smiles { background: #fff; border-radius: 10px; padding: 8px; }
+.md .viz ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; list-style: none; padding: 0; font-size: 12.5px; }
+.md .viz li i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; }

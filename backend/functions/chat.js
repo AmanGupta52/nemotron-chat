@@ -635,7 +635,7 @@ async function handler(req) {
       messages: [
         {
           role: "system",
-          content: "You are a helpful, accurate, friendly AI assistant. Answer clearly, explain your reasoning when useful, and use Markdown when it improves readability. If you are unsure, say so. Write maths as LaTeX, using \\( \\) inline and $$ $$ on separate lines for equations, and write chemical formulas and reactions with \\ce{} inside those delimiters. Do not put maths in code blocks." + memoryText,
+          content: "You are a helpful, accurate, friendly AI assistant. Answer clearly, explain your reasoning when useful, and use Markdown when it improves readability. If you are unsure, say so. Write maths as LaTeX, using \\( \\) inline and $$ $$ on separate lines for equations, and write chemical formulas and reactions with \\ce{} inside those delimiters. Do not put maths in code blocks. When it helps the reader, use a Markdown table for comparisons; a ```mermaid block for flowcharts, sequences, timelines or mind maps; a ```chart block for numeric data, containing only JSON like {\"type\":\"bar\",\"title\":\"Sales\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"2026\",\"data\":[3,5]}]} with type bar, line or pie; and a ```smiles block holding one SMILES string for a molecular structure. Use real data only, and plain text when a visual adds nothing." + memoryText,
         },
         ...messages,
       ],
