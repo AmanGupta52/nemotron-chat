@@ -77,7 +77,7 @@ export default function CodePage() {
 
   // ---------- temporary files ----------
   // Nothing is stored: the code lives only on this screen until the user downloads it.
-  const downloaded = useRef("");
+  const downloaded = useRef(code); // code opened from chat is still in the chat, so it is not at risk
   const unsaved = Boolean(code.trim()) && code !== downloaded.current;
   const canDiscard = () => !unsaved || window.confirm("This code is temporary and has not been downloaded. Discard it?");
 

@@ -10,7 +10,7 @@ import "katex/dist/katex.min.css";
 import { Check, Copy } from "lucide-react";
 import { normalizeMath } from "../lib/math.js";
 import { tableToCsv } from "../lib/save.js";
-import { openPanel } from "./SidePanel.jsx";
+import FileCard from "./FileCard.jsx";
 import Visual from "./Visual.jsx";
 import CodeActions from "./CodeActions.jsx";
 import "highlight.js/styles/github-dark.css";
@@ -22,7 +22,7 @@ function nodeText(node) {
   return "";
 }
 
-function CodeBlock({ children, onError, actions }) {
+function CodeBlock({ children, onError, actions, files }) {
   const [copied, setCopied] = useState(false);
   const codeEl = React.Children.toArray(children).find(React.isValidElement);
   const language = codeEl?.props?.className?.match(/language-([\w-]+)/)?.[1] || "text";
@@ -51,11 +51,15 @@ function CodeBlock({ children, onError, actions }) {
     </div>
   );
 
-  if (!["mermaid", "chart", "smiles"].includes(language)) return block;
+  if (!["mermaid", "chart", "smiles"].includes(language)) {
+    const source = nodeText(children).replace(/\n$/, "");
+    const isFile = files && (/^(md|markdown)$/.test(language) || source.split("\n").length >= 15);
+    return isFile ? <FileCard code={source} language={language} ready={actions} /> : block;
+  }
   return <Visual language={language} code={nodeText(children)}>{block}</Visual>;
 }
 
-function Markdown({ content, onError, actions = false }) {
+function Markdown({ content, onError, actions = false, files = false }) {
   return (
     <div className="md">
       <ReactMarkdown
@@ -65,7 +69,7 @@ function Markdown({ content, onError, actions = false }) {
           a: ({ node, children, ...props }) => (
             <a {...props} target="_blank" rel="noopener noreferrer">{children}</a>
           ),
-          pre: ({ node, children }) => <CodeBlock onError={onError} actions={actions}>{children}</CodeBlock>,
+          pre: ({ node, children }) => <CodeBlock onError={onError} actions={actions} files={files}>{children}</CodeBlock>,
           table: ({ node, children }) => (
             <>
               <div className="table-wrap"><table>{children}</table></div>
@@ -76,7 +80,6 @@ function Markdown({ content, onError, actions = false }) {
       >
         {normalizeMath(content)}
       </ReactMarkdown>
-      {actions && content.length > 1500 && <button type="button" className="code-action md-save" onClick={() => openPanel(content)}>Open in side panel</button>}
     </div>
   );
 }
