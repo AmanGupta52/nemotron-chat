@@ -1,21 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowLeft, BookOpen, Check, Copy, ExternalLink, Eye, EyeOff, FilePlus, FolderOpen, Loader2,
+  ArrowLeft, BookOpen, Check, Copy, Download, ExternalLink, Eye, EyeOff, FilePlus,
   Maximize2, RefreshCw, Sparkles, Square, Trash2, X,
 } from "lucide-react";
 import Markdown from "../components/Markdown.jsx";
 import CodePreview from "../components/CodePreview.jsx";
 import CodeEditor from "../components/CodeEditor.jsx";
 import { FullPreview, openInNewTab } from "../components/PreviewTools.jsx";
-import { apiFetch, apiRequest, CHAT_API, IS_NATIVE, WORKSPACE_API } from "../auth/api.js";
+import { apiFetch, apiRequest, CHAT_API, IS_NATIVE } from "../auth/api.js";
 import { useBackHandler } from "../lib/backStack.js";
-import { createId } from "../lib/history.js";
+import { createId, downloadText } from "../lib/history.js";
 import { readDelta, readEvents } from "../lib/stream.js";
 import { splitThink } from "../lib/think.js";
 
 const MAX_CODE = 15000;
-const SAVE_DELAY_MS = 900;
 const TASKS = {
   generate: "Write code for this request:",
   explain: "Explain this code step by step:",
@@ -34,11 +33,6 @@ const FILE_NAMES = {
   sql: "query.sql", bash: "script.sh", json: "data.json", xml: "data.xml",
 };
 const defaultName = (lang) => FILE_NAMES[lang] || "untitled.txt";
-
-const formatTime = (value) => {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-};
 
 function useCopy() {
   const [copied, setCopied] = useState(false);
@@ -64,15 +58,9 @@ export default function CodePage() {
   const [preview, setPreview] = useState(() => (state?.code && isHtml(state.code) ? { run: 1 } : null));
   const [fromChat, setFromChat] = useState(Boolean(state?.code));
   const [full, setFull] = useState(false);
-  const [files, setFiles] = useState([]);
-  const [activeId, setActiveId] = useState(null);
-  const [filesOpen, setFilesOpen] = useState(false);
-  const [ready, setReady] = useState(false);
-  const [saveState, setSaveState] = useState("idle"); // idle | pending | saving | saved | error
   const [codeCopied, copyCode] = useCopy();
   const [resultCopied, copyResult] = useCopy();
   const abort = useRef(null);
-  useBackHandler(filesOpen, () => setFilesOpen(false));
 
   // The preview follows the editor a moment after the user stops typing.
   const [previewCode, setPreviewCode] = useState(code);
@@ -86,149 +74,42 @@ export default function CodePage() {
   const language = web ? "HTML" : languageLabel(detected);
   const lines = code ? code.split("\n").length : 0;
 
-  // ---------- saving to the database ----------
-  // `saved` is what the server holds; `latest` is what is on screen. Saves run one after another so a
-  // new file is never created twice.
-  const saved = useRef({ id: null, code: "", name: "" });
-  const latest = useRef({});
-  latest.current = { id: activeId, code, name, language: languageKey };
-  const queue = useRef(Promise.resolve());
+  // ---------- temporary files ----------
+  // Nothing is stored: the code lives only on this screen until the user downloads it.
+  const downloaded = useRef("");
+  const unsaved = Boolean(code.trim()) && code !== downloaded.current;
+  const canDiscard = () => !unsaved || window.confirm("This code is temporary and has not been downloaded. Discard it?");
 
-  const persist = useCallback(async (keepalive) => {
-    const { id, code: text, name: label, language: lang } = latest.current;
-    const known = saved.current;
-    if (id === known.id && text === known.code && label === known.name) return;
-    if (!id && !text.trim()) return;
-    setSaveState("saving");
-    const fileName = label.trim() || defaultName(lang);
-    const body = { name: fileName, content: text, language: lang };
-    try {
-      const data = id
-        ? await apiRequest(`${WORKSPACE_API}?id=${id}`, { method: "PATCH", body, keepalive })
-        : await apiRequest(WORKSPACE_API, { method: "POST", body, keepalive });
-      const fileId = id || data.file.id;
-      const stillBlank = !latest.current.name;
-      saved.current = { id: fileId, code: text, name: label ? label : fileName };
-      if (!id) { latest.current.id = fileId; setActiveId(fileId); }
-      if (!label && stillBlank) { latest.current.name = fileName; setName(fileName); }
-      setFiles((list) => [
-        { id: fileId, name: fileName, language: lang, size: text.length, updatedAt: data.file.updatedAt },
-        ...list.filter((file) => file.id !== fileId),
-      ]);
-      setSaveState(latest.current.code === text ? "saved" : "pending");
-    } catch {
-      setSaveState("error");
-    }
-  }, []);
-
-  const save = useCallback((keepalive = false) => {
-    queue.current = queue.current.then(() => persist(keepalive)).catch(() => {});
-    return queue.current;
-  }, [persist]);
-
-  // Save a moment after the user stops typing.
   useEffect(() => {
-    if (!ready) return undefined;
-    const known = saved.current;
-    if (code === known.code && name === known.name && activeId === known.id) return undefined;
-    if (!activeId && !code.trim()) return undefined;
-    setSaveState((current) => (current === "saving" ? current : "pending"));
-    const timer = window.setTimeout(() => save(), SAVE_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [code, name, activeId, ready, save]);
-
-  // Save straight away when the app is hidden, the page closes or the user leaves the workspace.
-  useEffect(() => {
-    const flush = () => { if (document.visibilityState === "hidden") save(true); };
-    document.addEventListener("visibilitychange", flush);
-    window.addEventListener("pagehide", flush);
-    return () => {
-      document.removeEventListener("visibilitychange", flush);
-      window.removeEventListener("pagehide", flush);
-      save(true);
-      abort.current?.abort();
-    };
-  }, [save]);
-
-  const applyFile = (file) => {
-    saved.current = { id: file.id, code: file.content, name: file.name };
-    latest.current.id = file.id;
-    setActiveId(file.id);
-    setCode(file.content);
-    setName(file.name);
-    setResult("");
-    setPreview(null);
-    setSaveState("saved");
-  };
-
-  // Open the most recent file, unless the user came here with code from the chat.
-  useEffect(() => {
-    let cancelled = false;
-    const fromChat = Boolean(state?.code);
-    if (fromChat) navigate("/code", { replace: true, state: null });
-    (async () => {
-      try {
-        const data = await apiRequest(WORKSPACE_API);
-        if (cancelled) return;
-        setFiles(data.files || []);
-        if (!fromChat && data.files?.length) {
-          const first = await apiRequest(`${WORKSPACE_API}?id=${data.files[0].id}`);
-          if (!cancelled) applyFile(first.file);
-        }
-      } catch {
-        if (!cancelled) setSaveState("error");
-      } finally {
-        if (!cancelled) setReady(true);
-      }
-    })();
-    return () => { cancelled = true; };
+    if (state?.code) navigate("/code", { replace: true, state: null });
+    return () => abort.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!unsaved) return undefined;
+    const warn = (event) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
   const startBlank = () => {
+    abort.current?.abort();
+    downloaded.current = "";
     setFromChat(false);
-    saved.current = { id: null, code: "", name: "" };
-    latest.current.id = null;
-    setActiveId(null);
     setCode("");
     setName("");
     setResult("");
     setPreview(null);
-    setSaveState("idle");
   };
 
-  const newFile = async () => {
-    setFilesOpen(false);
-    await save();
-    startBlank();
-  };
+  const newFile = () => { if (canDiscard()) startBlank(); };
 
-  const openFile = async (id) => {
-    setFilesOpen(false);
-    setFromChat(false);
-    if (id === activeId) return;
-    await save();
-    try {
-      const data = await apiRequest(`${WORKSPACE_API}?id=${id}`);
-      applyFile(data.file);
-    } catch {
-      setSaveState("error");
-    }
-  };
-
-  const removeFile = async () => {
-    if (!activeId) { abort.current?.abort(); startBlank(); return; }
-    if (!window.confirm(`Delete "${name || "this file"}"? This cannot be undone.`)) return;
-    try {
-      await apiRequest(`${WORKSPACE_API}?id=${activeId}`, { method: "DELETE", body: {} });
-    } catch {
-      setSaveState("error");
-      return;
-    }
-    const rest = files.filter((file) => file.id !== activeId);
-    setFiles(rest);
-    startBlank();
-    if (rest.length) openFile(rest[0].id);
+  const downloadFile = async () => {
+    const fileName = name.trim().replace(/[\\/:*?"<>|]+/g, "-") || defaultName(languageKey);
+    await downloadText(fileName, code, "text/plain");
+    downloaded.current = code;
+    setName(fileName);
   };
 
   // ---------- AI ----------
@@ -270,18 +151,15 @@ export default function CodePage() {
     } finally { setBusy(false); }
   };
 
-  // Open the code from the answer as a NEW file. The file that is open now is saved as it is and stays unchanged.
-  const useResult = async () => {
+  // Open the code from the answer as a new temporary file.
+  const useResult = () => {
     const blocks = [...result.matchAll(/```(\w*)[^\n]*\n([\s\S]*?)```/g)];
     if (!blocks.length) return;
     const pageBlocks = blocks.filter((b) => /^(html|css|js|javascript)$/i.test(b[1]));
     const text = (pageBlocks.length ? pageBlocks.map(([, lang, body]) => (
       /css/i.test(lang) ? `<style>\n${body}</style>` : /^j/i.test(lang) ? `<script>\n${body}</script>` : body
     )).join("\n") : blocks[0][2]).slice(0, MAX_CODE);
-    await save();
-    saved.current = { id: null, code: "", name: "" };
-    latest.current.id = null;
-    setActiveId(null);
+    if (!canDiscard()) return;
     setName("");
     setFromChat(false);
     setCode(text);
@@ -293,21 +171,14 @@ export default function CodePage() {
   const hasOutput = Boolean(result) || busy || Boolean(showPreview);
   const newTab = () => { if (!openInNewTab(code)) setFull(true); };
 
-  const status = {
-    pending: ["Unsaved changes", null],
-    saving: ["Saving…", <Loader2 key="s" size={13} className="spin" />],
-    saved: ["Saved", <Check key="c" size={13} />],
-    error: ["Couldn't save", null],
-  }[saveState];
-
   return (
     <main className="ws-page">
       <div className="ws-shell">
         <header className="ws-top">
-          <Link to="/chat" className="ws-back"><ArrowLeft size={16} />Back to chat</Link>
+          <Link to="/chat" className="ws-back" onClick={(e) => { if (!canDiscard()) e.preventDefault(); }}><ArrowLeft size={16} />Back to chat</Link>
           <div className="ws-title">
             <h1>Coding workspace</h1>
-            <p>Write or paste code, then generate, explain{web ? " or preview it" : ""}. Your files are saved automatically.</p>
+            <p>Write or paste code, then generate, explain{web ? " or preview it" : ""}. Files are temporary: download to keep your code.</p>
           </div>
         </header>
 
@@ -317,15 +188,14 @@ export default function CodePage() {
               <span className="ws-dots" aria-hidden="true"><i /><i /><i /></span>
               <input className="ws-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80}
                 placeholder={defaultName(languageKey)} aria-label="File name" spellCheck={false} />
-              <button type="button" className={`ws-iconbtn${filesOpen ? " on" : ""}`} onClick={() => setFilesOpen((on) => !on)} aria-expanded={filesOpen}
-                aria-label={`Saved files (${files.length})`} title="Saved files">
-                <FolderOpen size={16} />{files.length > 0 && <b className="ws-count">{files.length}</b>}
+              <button type="button" className="ws-iconbtn" onClick={newFile} aria-label="New temporary file" title="New temporary file"><FilePlus size={16} /></button>
+              <button type="button" className="ws-iconbtn" onClick={downloadFile} disabled={!code} aria-label="Download file" title="Download file">
+                <Download size={15} />
               </button>
-              <button type="button" className="ws-iconbtn" onClick={newFile} aria-label="New file" title="New file"><FilePlus size={16} /></button>
               <button type="button" className="ws-iconbtn" onClick={() => copyCode(code)} disabled={!code} aria-label="Copy code" title="Copy code">
                 {codeCopied ? <Check size={15} /> : <Copy size={15} />}
               </button>
-              <button type="button" className="ws-iconbtn" onClick={removeFile} disabled={!code && !activeId} aria-label={activeId ? "Delete file" : "Clear editor"} title={activeId ? "Delete file" : "Clear editor"}>
+              <button type="button" className="ws-iconbtn" onClick={newFile} disabled={!code} aria-label="Clear editor" title="Clear editor">
                 <Trash2 size={15} />
               </button>
             </div>
@@ -333,12 +203,7 @@ export default function CodePage() {
               {language && <span className="ws-chip">{language}</span>}
               <span className="ws-meta">{lines} {lines === 1 ? "line" : "lines"} · {code.length.toLocaleString()}/{MAX_CODE.toLocaleString()}</span>
               <span className="ws-spacer" />
-              {!ready ? <span className="ws-status"><Loader2 size={13} className="spin" />Loading your files…</span> : status && (
-                <span className={`ws-status ${saveState}`} role="status">
-                  {status[1]}{status[0]}
-                  {saveState === "error" && <button type="button" onClick={() => save()}>Retry</button>}
-                </span>
-              )}
+              <span className="ws-status">Temporary · not saved</span>
             </div>
             {fromChat && (
               <div className="ws-note" role="note">
@@ -346,20 +211,7 @@ export default function CodePage() {
                 <button type="button" className="ws-iconbtn" onClick={() => setFromChat(false)} aria-label="Dismiss"><X size={14} /></button>
               </div>
             )}
-            {filesOpen && (
-              <ul className="ws-filelist" aria-label="Saved files">
-                {files.length === 0 && <li className="empty">No saved files yet. Your code is saved here automatically as you type.</li>}
-                {files.map((file) => (
-                  <li key={file.id}>
-                    <button type="button" className={file.id === activeId ? "active" : ""} onClick={() => openFile(file.id)}>
-                      <span className="n">{file.name}</span>
-                      <span className="t">{formatTime(file.updatedAt)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <CodeEditor value={code} onChange={setCode} onLanguage={onLanguage} readOnly={!ready}
+            <CodeEditor value={code} onChange={setCode} onLanguage={onLanguage}
               placeholder="Paste code here, or describe what you want to build…" />
             <div className="ws-actions">
               <button type="button" className="code-action primary" disabled={busy || !code.trim()} onClick={() => run("generate")}>

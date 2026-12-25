@@ -3,7 +3,12 @@ import ReactMarkdown from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import "katex/contrib/mhchem"; // chemistry: \ce{2H2 + O2 -> 2H2O}
+import "katex/dist/katex.min.css";
 import { Check, Copy } from "lucide-react";
+import { normalizeMath } from "../lib/math.js";
 import CodeActions from "./CodeActions.jsx";
 import "highlight.js/styles/github-dark.css";
 
@@ -48,8 +53,8 @@ function Markdown({ content, onError, actions = false }) {
   return (
     <div className="md">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeSanitize, [rehypeHighlight, { detect: false, ignoreMissing: true }]]}
+        remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }]]}
+        rehypePlugins={[rehypeSanitize, rehypeKatex, [rehypeHighlight, { detect: false, ignoreMissing: true }]]}
         components={{
           a: ({ node, children, ...props }) => (
             <a {...props} target="_blank" rel="noopener noreferrer">{children}</a>
@@ -58,7 +63,7 @@ function Markdown({ content, onError, actions = false }) {
           table: ({ node, children }) => <div className="table-wrap"><table>{children}</table></div>,
         }}
       >
-        {content}
+        {normalizeMath(content)}
       </ReactMarkdown>
     </div>
   );

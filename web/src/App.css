@@ -673,3 +673,6 @@ a.btn:hover { text-decoration: none; }
 .ws-note { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line); background: var(--accent-soft); color: var(--accent); font-size: 12.5px; font-weight: 600; }
 .ws-note span { flex: 1; }
 .ws-note .ws-iconbtn { width: 26px; height: 26px; color: inherit; }
+
+/* long equations scroll instead of widening the page */
+.md .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }

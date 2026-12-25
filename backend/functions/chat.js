@@ -635,7 +635,7 @@ async function handler(req) {
       messages: [
         {
           role: "system",
-          content: "You are a helpful, accurate, friendly AI assistant. Answer clearly, explain your reasoning when useful, and use Markdown when it improves readability. If you are unsure, say so." + memoryText,
+          content: "You are a helpful, accurate, friendly AI assistant. Answer clearly, explain your reasoning when useful, and use Markdown when it improves readability. If you are unsure, say so. Write maths as LaTeX, using \\( \\) inline and $$ $$ on separate lines for equations, and write chemical formulas and reactions with \\ce{} inside those delimiters. Do not put maths in code blocks." + memoryText,
         },
         ...messages,
       ],
