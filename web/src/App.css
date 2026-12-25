@@ -686,3 +686,16 @@ a.btn:hover { text-decoration: none; }
 .md .viz.smiles { background: #fff; border-radius: 10px; padding: 8px; }
 .md .viz ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; list-style: none; padding: 0; font-size: 12.5px; }
 .md .viz li i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; }
+
+.md-save { margin: 6px 0; }
+.run-output { flex-basis: 100%; width: 100%; max-height: 220px; overflow: auto; margin: 6px 0 0; padding: 10px; border-radius: 8px; background: #0d1117; color: #e6edf3; font-size: 12.5px; white-space: pre-wrap; }
+.side-panel { position: fixed; z-index: 60; top: 0; right: 0; bottom: 0; width: min(520px, 100%); display: flex; flex-direction: column; background: var(--panel-2); border-left: 1px solid var(--line); color: var(--text); padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
+.side-panel header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line); }
+.side-panel header b { margin-right: auto; }
+.side-panel textarea { flex: 1; resize: none; border: 0; padding: 14px; background: transparent; color: inherit; font: 13.5px/1.6 ui-monospace, monospace; }
+.side-panel .side-body, .side-panel .preview { flex: 1; overflow: auto; padding: 14px; }
+
+.code-block .code-actions .code-action:hover { background: var(--panel-2); color: var(--text); }
+.run-output { order: 1; }
+/* wide screens: the panel sits beside the chat instead of covering it */
+@media (min-width: 1100px) { .app > .side-panel { position: static; order: 2; flex: 0 0 460px; } }

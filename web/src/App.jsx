@@ -16,6 +16,7 @@ import {
   safeFilename, titleFromText, writeActiveId,
 } from "./lib/history.js";
 import { prepareImage } from "./lib/image.js";
+import SidePanel from "./components/SidePanel.jsx";
 import { MAX_UPLOAD_BYTES, dataUrlToBlob, uploadFile } from "./lib/upload.js";
 import { readDelta, readEvents } from "./lib/stream.js";
 import { splitThink } from "./lib/think.js";
@@ -1015,6 +1016,7 @@ function Workbench() {
         onLoadMore={loadMoreChats}
       />
 
+      <SidePanel />
       <main className="main" onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
         <header className="topbar">
           <button type="button" className="icon-btn hide-desktop" onClick={() => setDrawerOpen(true)} aria-label="Open conversations"><Menu size={20} /></button>

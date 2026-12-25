@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import Markdown from "../components/Markdown.jsx";
 import CodePreview from "../components/CodePreview.jsx";
+import Runner, { runnable } from "../components/Runner.jsx";
 import CodeEditor from "../components/CodeEditor.jsx";
 import { FullPreview, openInNewTab } from "../components/PreviewTools.jsx";
 import { apiFetch, apiRequest, CHAT_API, IS_NATIVE } from "../auth/api.js";
@@ -225,6 +226,7 @@ export default function CodePage() {
                   {showPreview ? <EyeOff size={15} /> : <Eye size={15} />}{showPreview ? "Close preview" : "Preview"}
                 </button>
               )}
+              {runnable(languageKey) && <Runner key={languageKey} code={code} kind={runnable(languageKey)} />}
               {busy && <button type="button" className="code-action danger" onClick={() => abort.current?.abort()}><Square size={14} />Stop</button>}
             </div>
           </section>

@@ -9,6 +9,8 @@ import "katex/contrib/mhchem"; // chemistry: \ce{2H2 + O2 -> 2H2O}
 import "katex/dist/katex.min.css";
 import { Check, Copy } from "lucide-react";
 import { normalizeMath } from "../lib/math.js";
+import { tableToCsv } from "../lib/save.js";
+import { openPanel } from "./SidePanel.jsx";
 import Visual from "./Visual.jsx";
 import CodeActions from "./CodeActions.jsx";
 import "highlight.js/styles/github-dark.css";
@@ -64,11 +66,17 @@ function Markdown({ content, onError, actions = false }) {
             <a {...props} target="_blank" rel="noopener noreferrer">{children}</a>
           ),
           pre: ({ node, children }) => <CodeBlock onError={onError} actions={actions}>{children}</CodeBlock>,
-          table: ({ node, children }) => <div className="table-wrap"><table>{children}</table></div>,
+          table: ({ node, children }) => (
+            <>
+              <div className="table-wrap"><table>{children}</table></div>
+              <button type="button" className="code-action md-save" onClick={(e) => tableToCsv(e.currentTarget.previousElementSibling.querySelector("table"))}>Download CSV</button>
+            </>
+          ),
         }}
       >
         {normalizeMath(content)}
       </ReactMarkdown>
+      {actions && content.length > 1500 && <button type="button" className="code-action md-save" onClick={() => openPanel(content)}>Open in side panel</button>}
     </div>
   );
 }

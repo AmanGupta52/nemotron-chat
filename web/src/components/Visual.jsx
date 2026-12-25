@@ -2,6 +2,9 @@
 // (or if the block is invalid) the original code block is shown instead.
 import React, { useEffect, useState } from "react";
 
+import { saveImage } from "../lib/save.js";
+
+const SaveButton = () => <button type="button" className="code-action md-save" onClick={(e) => saveImage(e.currentTarget.parentElement.querySelector("svg"))}>Download image</button>;
 const COLORS = ["#2f9e6e", "#4c6ef5", "#f08c00", "#e03131", "#9c36b5", "#1098ad", "#868e96", "#d6336c"];
 let seq = 0;
 
@@ -9,7 +12,7 @@ async function drawMermaid(code) {
   const { default: mermaid } = await import("mermaid"); // large, so loaded only when needed
   const theme = document.documentElement.dataset.theme;
   const dark = theme ? theme === "dark" : window.matchMedia?.("(prefers-color-scheme: dark)").matches;
-  mermaid.initialize({ startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true, theme: dark ? "dark" : "default" });
+  mermaid.initialize({ startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true, htmlLabels: false, flowchart: { htmlLabels: false }, theme: dark ? "dark" : "default" });
   await mermaid.parse(code);
   return (await mermaid.render(`mmd-${++seq}`, code)).svg;
 }
@@ -45,7 +48,7 @@ function Chart({ type, title, labels, series }) {
   const point = (t, r = 95) => `${240 + r * Math.sin(t * 2 * Math.PI)} ${110 - r * Math.cos(t * 2 * Math.PI)}`;
   const legend = pie ? labels.map((l, i) => `${l}: ${series[0].data[i]}`) : series.map((s) => s.name).filter(Boolean);
   return (
-    <figure className="viz">
+    <figure className="viz chart">
       {title && <figcaption>{title}</figcaption>}
       <svg viewBox="0 0 480 220" role="img" aria-label={title || `${type} chart`}>
         {pie ? series[0].data.map((v, i) => {
@@ -69,6 +72,7 @@ function Chart({ type, title, labels, series }) {
         )}
       </svg>
       {legend.length > 0 && <ul>{legend.map((l, i) => <li key={i}><i style={{ background: COLORS[i % 8] }} />{l}</li>)}</ul>}
+      <SaveButton />
     </figure>
   );
 }
@@ -93,5 +97,10 @@ export default function Visual({ language, code, children }) {
     return chart ? <Chart {...chart} /> : children;
   }
   if (!svg) return children;
-  return <figure className={`viz ${language}`} dangerouslySetInnerHTML={{ __html: svg }} />;
+  return (
+    <figure className={`viz ${language}`}>
+      <div dangerouslySetInnerHTML={{ __html: svg }} />
+      <SaveButton />
+    </figure>
+  );
 }

@@ -213,16 +213,26 @@ export function chatToMarkdown(chat) {
   return lines.join("\n").replace(/\n{3,}/g, "\n\n");
 }
 
-export async function downloadText(filename, text, type = "text/markdown") {
-  if (globalThis.Capacitor?.isNativePlatform?.() && navigator.share) {
+// Android's web view ignores download links, so the app writes the file and opens the share sheet.
+export async function saveBlob(filename, blob) {
+  const cap = globalThis.Capacitor;
+  const { Filesystem, Share } = (cap?.isNativePlatform?.() && cap.Plugins) || {};
+  if (Filesystem && Share) {
     try {
-      await navigator.share({ title: filename, text });
-      return;
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+      const { uri } = await Filesystem.writeFile({ path: filename, data, directory: "CACHE" });
+      await Share.share({ title: filename, files: [uri] });
     } catch (error) {
-      if (error?.name === "AbortError") return; // the user closed the share sheet
+      if (!/cancel/i.test(error?.message || "")) window.alert("Could not save the file.");
     }
+    return;
   }
-  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
@@ -231,6 +241,9 @@ export async function downloadText(filename, text, type = "text/markdown") {
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+
+export const downloadText = (filename, text, type = "text/markdown") =>
+  saveBlob(filename, new Blob([text], { type: `${type};charset=utf-8` }));
 
 export function safeFilename(title) {
   return (title || "conversation").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "conversation";
