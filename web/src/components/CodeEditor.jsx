@@ -16,7 +16,7 @@ const detect = (value) => {
 };
 
 // A textarea laid over highlighted text. highlight.js escapes the code, so the HTML is safe to inject.
-export default function CodeEditor({ value, onChange, placeholder, onLanguage, readOnly = false }) {
+export default function CodeEditor({ value, onChange, placeholder, onLanguage, readOnly = false, maxLength = 15000 }) {
   const result = useMemo(() => (value.trim() ? detect(value) : { value: "", language: "" }), [value]);
   useEffect(() => { onLanguage?.(result.language || ""); }, [result.language, onLanguage]);
   const numbers = value.split("\n").map((_, index) => index + 1).join("\n");
@@ -35,7 +35,7 @@ export default function CodeEditor({ value, onChange, placeholder, onLanguage, r
       <pre className="editor-lines" aria-hidden="true">{numbers}</pre>
       <div className="editor-body">
         <pre aria-hidden="true" className="hljs" dangerouslySetInnerHTML={{ __html: `${result.value}\n ` }} />
-        <textarea aria-label="Code or request" wrap="off" spellCheck={false} autoCapitalize="off" maxLength={15000}
+        <textarea aria-label="Code or request" wrap="off" spellCheck={false} autoCapitalize="off" maxLength={maxLength}
           value={value} placeholder={placeholder} readOnly={readOnly} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} />
       </div>
     </div>
