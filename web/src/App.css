@@ -761,3 +761,9 @@ html { background: var(--bg); }
 .toasts { position: fixed; z-index: 1200; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: grid; gap: 8px; width: max-content; max-width: calc(100vw - 24px); }
 .toast { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: var(--shadow); font-size: 14px; }
 .toast button { border: 0; background: none; color: var(--accent); font-weight: 700; }
+
+/* ---------- profile: link cards ---------- */
+.bento-page a.tile-link { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; min-height: 0; padding: 16px 18px; color: var(--text); text-decoration: none; }
+.tile-link > span:not(.tile-icon) { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.bento-page a.tile-link:hover { border-color: var(--accent); background: linear-gradient(var(--hover), var(--hover)), var(--panel); }
+.bento-page a.tile-link:hover .tile-arrow { color: var(--accent); transform: translateX(3px); }

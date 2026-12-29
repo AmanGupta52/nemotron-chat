@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { friendlyDate } from "../lib/dates.js";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, Brain, KeyRound, ShieldCheck, Sparkles, UserRound } from "lucide-react";
+import { ArrowLeft, Brain, KeyRound, ShieldCheck, Sparkles, UserRound, MonitorSmartphone, BarChart3, ChevronRight } from "lucide-react";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { ACCOUNT_API, apiRequest, AUTH_API } from "../auth/api.js";
 
@@ -343,8 +343,16 @@ export function ProfilePage() {
             <p className="tile-label">Last login</p>
             <p className="tile-title">{friendlyDate(user.lastLoginAt, true)}</p>
           </section>
-          <Link className="tile tile-full" to="/devices">Active devices and log out everywhere →</Link>
-          <Link className="tile tile-full" to="/usage">View usage: messages, models and storage →</Link>
+          <Link className="tile tile-link" to="/devices">
+            <span className="tile-icon"><MonitorSmartphone size={18} /></span>
+            <span><span className="tile-title">Active devices</span><span className="tile-text">See where you’re signed in and log out everywhere</span></span>
+            <ChevronRight className="tile-arrow" size={18} />
+          </Link>
+          <Link className="tile tile-link" to="/usage">
+            <span className="tile-icon"><BarChart3 size={18} /></span>
+            <span><span className="tile-title">Usage</span><span className="tile-text">Messages sent, models used and storage</span></span>
+            <ChevronRight className="tile-arrow" size={18} />
+          </Link>
           <section className="tile tile-full">
             <h2><Brain size={17} /> AI stored data</h2>
             <p>See and control what the AI remembers about you: memories, profession, skills, goals and projects.</p>
