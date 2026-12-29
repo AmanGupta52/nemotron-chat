@@ -6,6 +6,10 @@ import { PROVIDERS, PROVIDER_KEYS, isProvider } from "./lib/providers.js";
 import Message from "./components/Message.jsx";
 import MemoryPage from "./pages/MemoryPage.jsx";
 import CodePage from "./pages/CodePage.jsx";
+import DevicesPage from "./pages/DevicesPage.jsx";
+import UsagePage from "./pages/UsagePage.jsx";
+import Skeleton from "./components/Skeleton.jsx";
+import { deferDelete } from "./lib/toast.js";
 import Splash from "./components/Splash.jsx";
 import { cacheList, cacheMessages, getCachedList, getCachedMessages } from "./lib/offlineCache.js";
 import BentoWelcome from "./components/BentoWelcome.jsx";
@@ -171,7 +175,7 @@ function useTheme() {
     if (theme === "system") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", theme);
     writeStore(THEME_KEY, theme);
     const dark = theme === "dark" || (theme === "system" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0b0e13" : "#f6f7f9");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0b0e13" : "#e9edf2");
   }, [theme]);
   const cycle = () => setTheme((t) => (t === "system" ? "light" : t === "light" ? "dark" : "system"));
   return [theme, cycle, setTheme];
@@ -808,19 +812,27 @@ function Workbench() {
     loadConversation(id);
   };
 
-  const deleteChat = async (id) => {
+  const deleteChat = (id) => {
     if (busyRef.current === id) abortRef.current?.abort();
-    try {
-      await apiRequest(`${CONVERSATIONS_API}?id=${encodeURIComponent(id)}`, { method: "DELETE", body: {} });
-      setChats((cur) => cur.filter((c) => c.id !== id));
-      setConversationList((cur) => cur.filter((c) => c.id !== id));
-      if (id === activeId) {
-        setActiveId(null);
-        setMessagePage({ hasMore: false, nextCursor: null });
+    const chat = chats.find((c) => c.id === id);
+    const listed = conversationList.find((c) => c.id === id);
+    const wasActive = id === activeId;
+    const drop = (cur) => cur.filter((c) => c.id !== id);
+    const restore = (item) => (cur) => (item && !cur.some((c) => c.id === id) ? [item, ...cur] : cur);
+    const bringBack = () => { setChats(restore(chat)); setConversationList(restore(listed)); if (wasActive) setActiveId(id); };
+    setChats(drop);
+    setConversationList(drop);
+    if (wasActive) { setActiveId(null); setMessagePage({ hasMore: false, nextCursor: null }); }
+    deferDelete("Chat deleted", async () => {
+      try {
+        await apiRequest(`${CONVERSATIONS_API}?id=${encodeURIComponent(id)}`, { method: "DELETE", body: {} });
+        setChats(drop);
+        setConversationList(drop);
+      } catch (error) {
+        bringBack();
+        flash(error.message || "Could not delete this conversation.");
       }
-    } catch (error) {
-      flash(error.message || "Could not delete this conversation.");
-    }
+    }, bringBack);
   };
 
   const renameChat = async (id, title) => {
@@ -957,6 +969,29 @@ function Workbench() {
     }
   };
 
+  const shortcutRef = useRef(null);
+  shortcutRef.current = (event) => {
+    const key = event.key.toLowerCase();
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && !event.shiftKey && key === "k") {
+      event.preventDefault();
+      collapseSidebar(false);
+      if (window.innerWidth < 900) setDrawerOpen(true);
+      setTimeout(() => document.querySelector(".sidebar input")?.focus(), 300);
+    } else if (mod && event.shiftKey && key === "o") {
+      event.preventDefault();
+      newChat();
+    } else if (key === "escape") {
+      setDrawerOpen(false);
+      setMenuOpen(false);
+      document.querySelector('.side-panel [aria-label^="Close"]')?.click();
+    }
+  };
+  useEffect(() => {
+    const onKey = (event) => shortcutRef.current(event);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const collapseSidebar = (value) => { setCollapsed(value); writeStore(SIDEBAR_KEY, value ? "1" : "0"); };
 
   // ---------- drag and drop ----------
@@ -1057,7 +1092,7 @@ function Workbench() {
         <div className="thread-wrap">
           <div className="thread-scroll" ref={scrollRef} onScroll={onScroll}>
             {chatLoading && activeId ? (
-              <div className="welcome"><div className="typing" aria-label="Loading conversation"><i /><i /><i /></div><p className="sub">Loading your conversation…</p></div>
+              <div className="welcome"><Skeleton rows={6} /><p className="sub">Loading your conversation…</p></div>
             ) : messages.length === 0 ? (
               <BentoWelcome
                 providerError={providerError}
@@ -1231,6 +1266,8 @@ export default function App() {
         {["/dashboard", "/chat", "/memory", "/code"].map((path) => <Route key={path} path={path} element={<></>} />)}
       </Route>
       <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+      <Route path="/devices" element={<ProtectedRoute><DevicesPage /></ProtectedRoute>} />
+      <Route path="/usage" element={<ProtectedRoute><UsagePage /></ProtectedRoute>} />
       <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
       <Route path="*" element={home} />
     </Routes>

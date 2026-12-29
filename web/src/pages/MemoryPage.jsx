@@ -2,6 +2,9 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest, CONVERSATIONS_API } from "../auth/api.js";
 
+import Skeleton from "../components/Skeleton.jsx";
+import { toast, deferDelete } from "../lib/toast.js";
+
 const MEMORY_API = CONVERSATIONS_API.replace(/conversations$/, "memory");
 const FIELDS = [["profession", "Profession"], ["education", "Education"], ["skills", "Skills"], ["interests", "Interests"],
   ["goals", "Current goals"], ["style", "Preferred explanation style"], ["projects", "Active projects"]];
@@ -18,7 +21,8 @@ export default function MemoryPage() {
       const next = await apiRequest(`${MEMORY_API}${query}`, options);
       setData(next);
       if (!options || options.body?.profile || query === "?all=1") setProfile(next.profile);
-      setNote(done);
+      setNote("");
+      if (done) toast(done);
       return true;
     } catch (error) { setNote(error.message); return false; }
   };
@@ -33,7 +37,7 @@ export default function MemoryPage() {
         <h1>Memory &amp; profile</h1>
       </div>
       {note && <p role="status">{note}</p>}
-      {!data ? <button className="btn ghost" onClick={() => call()}>Load</button> : <>
+      {!data ? (note ? <button className="btn ghost" onClick={() => call()}>Try again</button> : <Skeleton rows={6} />) : <>
         <section className="tile">
         <label className="check">
           <input type="checkbox" checked={data.enabled} onChange={(e) => call({ method: "PATCH", body: { enabled: e.target.checked } })} />
@@ -66,7 +70,11 @@ export default function MemoryPage() {
               <span style={{ flex: 1 }}>{item.text}</span>
               <button className="btn ghost" onClick={() => setEdit({ id: item.id, text: item.text })}>Edit</button>
             </>}
-            <button className="btn ghost" onClick={() => call({ method: "DELETE", body: {} }, `?id=${encodeURIComponent(item.id)}`)}>Delete</button>
+            <button className="btn ghost" onClick={() => {
+              const before = data.memories;
+              setData((d) => ({ ...d, memories: d.memories.filter((m) => m.id !== item.id) }));
+              deferDelete("Memory deleted", () => call({ method: "DELETE", body: {} }, `?id=${encodeURIComponent(item.id)}`), () => setData((d) => ({ ...d, memories: before })));
+            }}>Delete</button>
           </div>
         ))}
         <button className="btn ghost" onClick={() => window.confirm("Delete all memories and profile details?") && call({ method: "DELETE", body: {} }, "?all=1", "All personal memory cleared.")}>Clear all personal memory</button>

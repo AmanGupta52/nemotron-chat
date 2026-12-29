@@ -51,7 +51,10 @@ const MIME = {
 
 function clientIp(req) {
   if (TRUST_PROXY) {
-    const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+    // Entries on the left can be typed by the visitor, so count from the right: one per proxy you run behind.
+    const chain = String(req.headers["x-forwarded-for"] || "").split(",").map((part) => part.trim()).filter(Boolean);
+    const hops = Math.max(1, Number(process.env.TRUSTED_PROXY_HOPS) || 1);
+    const forwarded = chain[Math.max(0, chain.length - hops)];
     if (forwarded) return forwarded;
   }
   return req.socket.remoteAddress || "unknown";
@@ -106,6 +109,10 @@ function serveStatic(req, res, pathname) {
     isAsset = false;
   }
   res.writeHead(200, {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
     "Content-Type": MIME[extname(file).toLowerCase()] || "application/octet-stream",
     "Cache-Control": isAsset && file.includes(`${sep}assets${sep}`) ? "public, max-age=31536000, immutable" : "no-cache",
   });

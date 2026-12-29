@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { friendlyDate } from "../lib/dates.js";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, Brain, KeyRound, ShieldCheck, Sparkles, UserRound } from "lucide-react";
 import { useAuth } from "../auth/AuthContext.jsx";
@@ -336,12 +337,14 @@ export function ProfilePage() {
           </section>
           <section className="tile">
             <p className="tile-label">Member since</p>
-            <p className="tile-title tile-title-lg">{new Date(user.createdAt).toLocaleDateString()}</p>
+            <p className="tile-title tile-title-lg">{friendlyDate(user.createdAt)}</p>
           </section>
           <section className="tile tile-accent">
             <p className="tile-label">Last login</p>
-            <p className="tile-title">{user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString() : "—"}</p>
+            <p className="tile-title">{friendlyDate(user.lastLoginAt, true)}</p>
           </section>
+          <Link className="tile tile-full" to="/devices">Active devices and log out everywhere →</Link>
+          <Link className="tile tile-full" to="/usage">View usage: messages, models and storage →</Link>
           <section className="tile tile-full">
             <h2><Brain size={17} /> AI stored data</h2>
             <p>See and control what the AI remembers about you: memories, profession, skills, goals and projects.</p>

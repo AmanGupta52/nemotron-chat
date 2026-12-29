@@ -12,10 +12,10 @@
   },
   "dependencies": {
     "mammoth": "^1.13.1",
-    "mongodb": "^6.17.0",
+    "mongodb": "^7.10.1",
     "unpdf": "^1.9.1"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20.19.0"
   }
 }

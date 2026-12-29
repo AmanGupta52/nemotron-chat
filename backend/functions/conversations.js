@@ -173,6 +173,16 @@ async function handler(req) {
 
     if (req.method === "GET") {
       const id = url.searchParams.get("id");
+      if (url.searchParams.has("usage")) {
+        const mine = { userId: user._id };
+        const [chats, sent, models, uploads] = await Promise.all([
+          conversations.countDocuments(mine),
+          messages.countDocuments({ ...mine, role: "user" }),
+          messages.aggregate([{ $match: { ...mine, role: "assistant" } }, { $group: { _id: "$metadata.modelName", replies: { $sum: 1 } } }, { $sort: { replies: -1 } }]).toArray(),
+          db.collection("uploads").aggregate([{ $match: mine }, { $group: { _id: null, files: { $sum: 1 }, bytes: { $sum: "$size" } } }]).toArray(),
+        ]);
+        return json({ chats, sent, models: models.map((m) => ({ name: m._id || "Unknown model", replies: m.replies })), files: uploads[0]?.files || 0, bytes: uploads[0]?.bytes || 0 });
+      }
       if (!id) {
         const search = (url.searchParams.get("q") || "").trim().slice(0, 120);
         const filter = { userId: user._id };

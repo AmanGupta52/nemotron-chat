@@ -53,7 +53,7 @@ function errorResponse(error) {
 }
 
 async function establishSession(req, user) {
-  const { token } = await createSession(user);
+  const { token } = await createSession(user, req);
   // Mobile / cross-origin clients get the token in the body; browsers get an HttpOnly cookie.
   if (wantsBearer(req)) return json({ user: publicUser(user), token });
   return json({ user: publicUser(user) }, 200, { [SESSION_COOKIE_HEADER]: sessionCookie(req, token) });
@@ -310,6 +310,25 @@ async function handler(req) {
         const auth = await authenticate(req);
         if (auth) await (await getDb()).collection("sessions").deleteOne({ _id: auth.session._id });
         return json({ message: "Signed out." }, 200, { [SESSION_COOKIE_HEADER]: expiredSessionCookie(req) });
+      }
+      case "sessions":
+      case "revoke-session":
+      case "logout-all": {
+        const auth = await authenticate(req);
+        if (!auth) throw new HttpError(401, "Please sign in to continue.");
+        const sessions = (await getDb()).collection("sessions");
+        const mine = { userId: auth.user._id };
+        if (body.action === "logout-all") {
+          await sessions.deleteMany(mine);
+          return json({ message: "Signed out everywhere." }, 200, { [SESSION_COOKIE_HEADER]: expiredSessionCookie(req) });
+        }
+        const list = await sessions.find({ ...mine, expiresAt: { $gt: new Date() } }).sort({ lastSeenAt: -1 }).limit(100).toArray();
+        if (body.action === "revoke-session") {
+          const target = list.find((item) => String(item._id) === body.id);
+          if (target) await sessions.deleteOne({ _id: target._id, ...mine });
+          return json({ message: "Device signed out." });
+        }
+        return json({ sessions: list.map((item) => ({ id: String(item._id), userAgent: item.userAgent || "", createdAt: item.createdAt, lastSeenAt: item.lastSeenAt || item.createdAt, current: String(item._id) === String(auth.session._id) })) });
       }
       case "forgot-password":
         return await forgotPassword(req, body);

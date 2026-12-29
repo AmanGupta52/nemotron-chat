@@ -25,20 +25,20 @@
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #f6f7f9; --panel: #ffffff; --panel-2: #eef1f5; --hover: rgba(20, 30, 45, 0.06);
-  --line: rgba(20, 30, 45, 0.12); --text: #16202c; --muted: #5d6b7c;
-  --accent: #3f8f16; --accent-ink: #ffffff; --accent-soft: rgba(63, 143, 22, 0.1);
-  --user-bg: #e6f1de; --danger: #c0392b; --danger-soft: rgba(192, 57, 43, 0.09);
-  --warn: #9a6a00; --warn-soft: rgba(154, 106, 0, 0.1); --shadow: 0 18px 50px rgba(20, 30, 45, 0.18);
+  --bg: #e9edf2; --panel: #ffffff; --panel-2: #dce3eb; --hover: rgba(16, 24, 38, 0.08);
+  --line: rgba(16, 24, 38, 0.2); --text: #101826; --muted: #46556a;
+  --accent: #2f7310; --accent-ink: #ffffff; --accent-soft: rgba(47, 115, 16, 0.12);
+  --user-bg: #d6eac8; --danger: #a93226; --danger-soft: rgba(192, 57, 43, 0.09);
+  --warn: #7a5300; --warn-soft: rgba(154, 106, 0, 0.1); --shadow: 0 18px 50px rgba(20, 30, 45, 0.18);
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     color-scheme: light;
-    --bg: #f6f7f9; --panel: #ffffff; --panel-2: #eef1f5; --hover: rgba(20, 30, 45, 0.06);
-    --line: rgba(20, 30, 45, 0.12); --text: #16202c; --muted: #5d6b7c;
-    --accent: #3f8f16; --accent-ink: #ffffff; --accent-soft: rgba(63, 143, 22, 0.1);
-    --user-bg: #e6f1de; --danger: #c0392b; --danger-soft: rgba(192, 57, 43, 0.09);
-    --warn: #9a6a00; --warn-soft: rgba(154, 106, 0, 0.1); --shadow: 0 18px 50px rgba(20, 30, 45, 0.18);
+    --bg: #e9edf2; --panel: #ffffff; --panel-2: #dce3eb; --hover: rgba(16, 24, 38, 0.08);
+    --line: rgba(16, 24, 38, 0.2); --text: #101826; --muted: #46556a;
+    --accent: #2f7310; --accent-ink: #ffffff; --accent-soft: rgba(47, 115, 16, 0.12);
+    --user-bg: #d6eac8; --danger: #a93226; --danger-soft: rgba(192, 57, 43, 0.09);
+    --warn: #7a5300; --warn-soft: rgba(154, 106, 0, 0.1); --shadow: 0 18px 50px rgba(20, 30, 45, 0.18);
   }
 }
 
@@ -56,7 +56,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .muted { color: var(--muted); font-weight: 500; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }
 
 .icon-btn {
   display: inline-grid; place-items: center; width: 40px; height: 40px; flex: 0 0 auto; padding: 0;
@@ -724,3 +724,40 @@ a.btn:hover { text-decoration: none; }
 .file-open span { min-width: 0; display: flex; flex-direction: column; }
 .file-open b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-open small { color: var(--muted); }
+
+/* ---------- contrast and cross-device fixes ---------- */
+html { background: var(--bg); }
+/* code surfaces stay dark in both themes, so they need the dark palette inside them */
+.code-block, .editor, .run-output {
+  color-scheme: dark;
+  --panel: #10151c; --panel-2: #21262d; --hover: rgba(255, 255, 255, 0.1); --line: rgba(166, 181, 202, 0.28);
+  --text: #e6edf3; --muted: #a8b4c2; --accent: #a6e77b; --accent-ink: #10160d; --accent-soft: rgba(166, 231, 123, 0.16);
+}
+.code-block .code-action, .editor { color: var(--text); }
+/* white surfaces need dark text in both themes */
+.md .viz.smiles { color: #101826; color-scheme: light; }
+.preview iframe, .tool-page iframe, .ws-full iframe, .side-panel iframe { color-scheme: light; background: #fff; }
+
+.sidebar { border-right: 1px solid var(--line); }
+.scrim { -webkit-backdrop-filter: blur(2px); }
+.route-loading { min-height: 100dvh; }
+@media (prefers-reduced-motion: reduce) {
+  /* loading indicators must still move, or the app looks frozen */
+  .spin { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
+  .offline-banner { animation: offline-out 0.01ms 4s forwards !important; }
+}
+
+/* ---------- profile: dates and "Last login" readable in both themes ---------- */
+.bento-page .tile p.tile-title { margin: 0; color: var(--text); font: 700 18px / 1.35 var(--font-head); overflow-wrap: anywhere; }
+.bento-page .tile.tile-accent {
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--panel);
+  border-color: var(--accent); color: var(--text);
+}
+.bento-page .tile.tile-accent p.tile-label { color: var(--accent); opacity: 1; }
+
+/* ---------- skeletons and pop-up messages ---------- */
+.skeleton { display: grid; gap: 12px; width: 100%; padding: 12px; }
+.skeleton i { display: block; height: 16px; border-radius: 8px; background: var(--line); animation: pulse 1.4s ease-in-out infinite; }
+.toasts { position: fixed; z-index: 1200; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: grid; gap: 8px; width: max-content; max-width: calc(100vw - 24px); }
+.toast { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: var(--shadow); font-size: 14px; }
+.toast button { border: 0; background: none; color: var(--accent); font-weight: 700; }

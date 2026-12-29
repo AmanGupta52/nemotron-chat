@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Download, LogOut, MoreHorizontal, PanelLeftClose, Pencil, Pin, PinOff, Plus, Search, Settings, Sparkles, Trash2, UserRound, X } from "lucide-react";
+import Skeleton from "./Skeleton.jsx";
 import { formatTime, groupChats } from "../lib/history.js";
 import { Link } from "react-router-dom";
 
@@ -152,7 +153,7 @@ export default function Sidebar({
             </button>
           )}
           {!groups.length && (
-            <p className="sb-empty">{historyLoading ? "Loading your conversations…" : query ? "No conversations match your search." : "Your conversations will appear here."}</p>
+            historyLoading ? <Skeleton rows={6} /> : <p className="sb-empty">{ query ? "No conversations match your search." : "Your conversations will appear here."}</p>
           )}
         </nav>
 

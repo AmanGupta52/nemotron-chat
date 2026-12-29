@@ -188,7 +188,7 @@ export function expiredSessionCookie(req) {
   return `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`;
 }
 
-export async function createSession(user) {
+export async function createSession(user, req) {
   const token = createOpaqueToken();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_DAYS * 24 * 60 * 60 * 1000);
@@ -197,6 +197,8 @@ export async function createSession(user) {
     tokenHash: keyedDigest(token, "session"),
     userId: user._id,
     createdAt: now,
+    lastSeenAt: now,
+    userAgent: String(req?.headers.get("user-agent") || "").slice(0, 300),
     expiresAt,
   });
   return { token, expiresAt };
@@ -212,6 +214,10 @@ export async function authenticate(req) {
     expiresAt: { $gt: new Date() },
   });
   if (!session) return null;
+  // Note when this device was last active, at most once every 5 minutes.
+  if (Date.now() - new Date(session.lastSeenAt || 0).getTime() > 5 * 60 * 1000) {
+    await db.collection("sessions").updateOne({ _id: session._id }, { $set: { lastSeenAt: new Date() } });
+  }
   const user = await db.collection("users").findOne({
     _id: session.userId,
     status: { $ne: "deleting" },
